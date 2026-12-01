@@ -88,5 +88,17 @@
 {"d":"2026-11-24","tp":"RG","n":1500,"ev":"situacao","de":"Analisada Preliminar de Repercussão Geral","para":"Acórdão de Repercussão Geral publicado"},
 {"d":"2026-11-24","tp":"RG","n":1490,"ev":"situacao","de":"Acórdão de Repercussão Geral publicado","para":"Trânsito em Julgado"},
 {"d":"2026-11-24","tp":"RG","n":1489,"ev":"situacao","de":"Analisada Preliminar de Repercussão Geral","para":"Acórdão de Repercussão Geral publicado"},
-{"d":"2026-11-24","tp":"RG","n":837,"ev":"situacao","de":"Acórdão de mérito publicado","para":"Trânsito em Julgado"}
+{"d":"2026-11-24","tp":"RG","n":837,"ev":"situacao","de":"Acórdão de mérito publicado","para":"Trânsito em Julgado"},
+{"d":"2026-12-01","tp":"RG","n":1504,"ev":"novo","para":"Em definição"},
+{"d":"2026-12-01","tp":"RG","n":1503,"ev":"novo","para":"Em definição"},
+{"d":"2026-12-01","tp":"RG","n":1502,"ev":"rg","de":"Em definição","para":"Há repercussão geral"},
+{"d":"2026-12-01","tp":"RG","n":1502,"ev":"situacao","de":"Em julgamento","para":"Analisada Preliminar de Repercussão Geral"},
+{"d":"2026-12-01","tp":"RG","n":1498,"ev":"situacao","de":"Analisada Preliminar de Repercussão Geral","para":"Acórdão de Repercussão Geral publicado"},
+{"d":"2026-12-01","tp":"RG","n":1497,"ev":"situacao","de":"Analisada Preliminar de Repercussão Geral","para":"Acórdão de Repercussão Geral publicado"},
+{"d":"2026-12-01","tp":"RG","n":1496,"ev":"situacao","de":"Analisada Preliminar de Repercussão Geral","para":"Acórdão de Repercussão Geral publicado"},
+{"d":"2026-12-01","tp":"RG","n":1495,"ev":"situacao","de":"Analisada Preliminar de Repercussão Geral","para":"Acórdão de Repercussão Geral publicado"},
+{"d":"2026-12-01","tp":"RG","n":1492,"ev":"situacao","de":"Acórdão de Repercussão Geral publicado","para":"Trânsito em Julgado"},
+{"d":"2026-12-01","tp":"RG","n":1489,"ev":"situacao","de":"Acórdão de Repercussão Geral publicado","para":"Trânsito em Julgado"},
+{"d":"2026-12-01","tp":"RG","n":1324,"ev":"situacao","de":"Acórdão de Repercussão Geral publicado","para":"Mérito julgado"},
+{"d":"2026-12-01","tp":"RG","n":1218,"ev":"situacao","de":"Acórdão de Repercussão Geral publicado","para":"Mérito julgado"}
 ]
