@@ -933,7 +933,13 @@ def atualizar_radar(dias: int, meses_disp: list[str]) -> dict:
             it["q"] = q
             usadas[q] = ementas[q]
     gravar_json(SITE_DATA / "radar.json", itens)
-    gravar_json(SITE_DATA / "radar-ementas.json", usadas)
+    # Em 4 arquivos (pelo número do documento): cada um fica abaixo do limite de 25 MiB por arquivo da Cloudflare.
+    partes = [{} for _ in range(4)]
+    for q, em in usadas.items():
+        partes[int(q) % 4 if q.isdigit() else 0][q] = em
+    for i, parte in enumerate(partes):
+        gravar_json(SITE_DATA / f"radar-ementas-{i}.json", parte)
+    (SITE_DATA / "radar-ementas.json").unlink(missing_ok=True)
     # Os mais recentes do mês corrente, com a ementa quando houver: arquivo pequeno para a tela inicial da Pesquisa.
     rec_mes = [dict(it, em=usadas[it["q"]]) if it.get("q") else it for it in itens if ult_mes and it.get("d", "").replace("-", "")[:6] > ult_mes][:150]
     gravar_json(SITE_DATA / "radar-recentes.json", rec_mes)
