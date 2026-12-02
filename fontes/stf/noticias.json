@@ -1,6 +1,75 @@
 {
-"atualizado": "2026-12-01",
+"atualizado": "2026-12-02",
 "noticias": [
+{
+"id": 168348,
+"d": "2026-12-01 20:55",
+"t": "Operação Sem Desconto: relator mantém prisões de dois investigados e concede domiciliar a outros dois",
+"r": "Decisões foram proferidas pelo ministro André Mendonça, relator dos procedimentos penais que apuram fraudes no INSS",
+"url": "https://noticias.stf.jus.br/postsnoticias/operacao-sem-desconto-relator-mantem-prisoes-de-dois-investigados-e-concede-domiciliar-a-outros-dois/",
+"foto": "https://noticias.stf.jus.br/wp-content/uploads/2025/11/Rosinei-Coutinho-aa_48A6063-1-1024x683.jpg",
+"cred": "Foto: Rosinei Coutinho/STF",
+"alt": "Anexo II do edifício-sede do STF"
+},
+{
+"id": 168347,
+"d": "2026-12-01 19:39",
+"t": "STF flexibiliza contratação de trabalhadores portuários para adequação à escala 5×2",
+"r": "Decisão do ministro Alexandre de Moraes preserva prioridade na contratação de avulsos registrados nos órgãos gestores de mão de obra",
+"url": "https://noticias.stf.jus.br/postsnoticias/stf-flexibiliza-contratacao-de-trabalhadores-portuarios-para-adequacao-a-jornada-5x2/",
+"foto": "https://noticias.stf.jus.br/wp-content/uploads/2025/03/Marinha-Mercante-foto-Agencia-Marinha-de-Noticias-e1796167630106-1024x547.jpg",
+"cred": "Foto: Agência Marinha de Notícias",
+"alt": "Navio carregado com contêineres ancorado em porto"
+},
+{
+"id": 168338,
+"d": "2026-12-01 17:10",
+"t": "STF nega liminar contra norma de rateio de custos de armazenamento de energia por baterias",
+"r": "Ministro Cristiano Zanin considerou que geradores de energia elétrica só serão cobrados em agosto de 2028; ação questiona dispositivo da lei que modernizou o marco regulatório do setor elétrico",
+"url": "https://noticias.stf.jus.br/postsnoticias/stf-nega-liminar-contra-norma-de-rateio-de-custos-de-armazenamento-de-energia-por-baterias/",
+"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/12/baterias_para_armazenamento_de_energia_eletrica_-_divulgacao_aneel-1024x613.webp",
+"cred": "Foto: Aneel",
+"alt": "Baterias de armazenamento de energia"
+},
+{
+"id": 168335,
+"d": "2026-12-01 16:51",
+"t": "Pesquisa do CNJ vai atualizar perfil sociodemográfico da magistratura brasileira",
+"r": "Levantamento vai apontar como transformações tecnológicas e novas rotinas de trabalho repercutem na atividade e na saúde de juízas e juízes",
+"url": "https://noticias.stf.jus.br/postsnoticias/pesquisa-do-cnj-vai-atualizar-perfil-sociodemografico-da-magistratura-brasileira/",
+"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/06/55266075811_a0fc1c0b8f_o-1024x683.jpg",
+"cred": "Foto: Rômulo Serpa/CNJ",
+"alt": "Fotografia da fachada do CNJ"
+},
+{
+"id": 168333,
+"d": "2026-12-01 16:07",
+"t": "STF determina que União e estados informem medidas contra responsáveis por incêndios florestais",
+"r": "Ministro Flávio Dino também solicitou ao CNJ e ao CNMP informações sobre a atuação do Poder Judiciário e do Ministério Público em relação aos incêndios na Amazônia e no Pantanal",
+"url": "https://noticias.stf.jus.br/postsnoticias/stf-determina-que-uniao-e-estados-informem-medidas-contra-responsaveis-por-incendios-florestais/",
+"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/03/Fachada-do-STF-Antonio-19-1024x683.jpg",
+"cred": "Foto: Antonio Augusto/STF",
+"alt": "Foto da placa do prédio do STF"
+},
+{
+"id": 168330,
+"d": "2026-12-01 13:00",
+"t": "STF mantém ressarcimento e punições definitivas por improbidade não intencional",
+"r": "Tribunal manteve entendimento de que devem ser mantidos efeitos das condenações sem possibilidade de recursos até a data em que a nova legislação entrou em vigor",
+"url": "https://noticias.stf.jus.br/postsnoticias/stf-mantem-ressarcimento-e-punicoes-definitivas-por-improbidade-nao-intencional/",
+"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/03/Fachada-do-STF-Antonio-2-2-1024x683.jpg",
+"cred": "Foto: Antonio Augusto/STF",
+"alt": "Foto em formato paisagem de parte do prédio do STF com iluminação na cor verde. Ao fundo, os prédios dos anexos 1 e 2 e árvores"
+},
+{
+"id": 168326,
+"d": "2026-12-01 11:12",
+"t": "Confira os destaques da pauta do Plenário do STF para dezembro",
+"r": "Julgamentos previstos envolvem temas como anistia a partidos por descumprimento de cotas raciais e de gênero e regras sobre recusa a tratamento médico",
+"url": "https://noticias.stf.jus.br/postsnoticias/confira-os-destaques-da-pauta-do-plenario-do-stf-para-dezembro/",
+"foto": "https://noticias.stf.jus.br/wp-content/uploads/2025/12/12-dezembro_banner-home_700x374_pauta-plenario.png",
+"alt": "Card da pauta de dezembro"
+},
 {
 "id": 168296,
 "d": "2026-11-30 21:27",
@@ -10,68 +79,6 @@
 "foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/11/55683392175_f39c22ddbf_k-1024x683.jpg",
 "cred": "Foto: Rômulo Serpa/CNJ",
 "alt": "Fotografia do ministro Edson Fachin em um púlpito falando no evento. Ao fundo, demais integrantes da mesa de abertura."
-},
-{
-"id": 168292,
-"d": "2026-11-30 18:12",
-"t": "CESTF realiza sexta audiência acadêmica regional sobre o ensino do direito constitucional",
-"r": "Encontro na Faculdade de Direito da USP integra ciclo de escutas da comunidade acadêmica sobre os desafios e as perspectivas do ensino constitucional no país",
-"url": "https://noticias.stf.jus.br/postsnoticias/cestf-realiza-sexta-audiencia-academica-regional-sobre-o-ensino-do-direito-constitucional/",
-"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/02/portal_CESTF_440x224_home.png",
-"alt": "Banner do Centro de Estudos Constitucionais do STF"
-},
-{
-"id": 168290,
-"d": "2026-11-30 16:42",
-"t": "STF recebe ação contra reconhecimento de relações extraconjugais anteriores a 1988",
-"r": "Questionamento envolve decisões que deram status de união estável a relações paralelas ao casamento em época em que vínculo matrimonial era indissolúvel",
-"url": "https://noticias.stf.jus.br/postsnoticias/stf-recebe-acao-contra-reconhecimento-de-relacoes-extraconjugais-anteriores-a-1988/"
-},
-{
-"id": 168288,
-"d": "2026-11-30 15:33",
-"t": "STF determina reforço no combate a incêndios florestais no Pará e no Maranhão",
-"r": "Ministro Flávio Dino determinou medidas à União e a estados em ação que monitora a prevenção e o combate a incêndios na Amazônia e no Pantanal",
-"url": "https://noticias.stf.jus.br/postsnoticias/stf-determina-reforco-no-combate-a-incendios-florestais-no-para-e-no-maranhao/",
-"foto": "https://noticias.stf.jus.br/wp-content/uploads/2025/01/incendio-parque-nacionall_mcamgo_abr_16092024-7-1024x613.jpg",
-"cred": "Foto: Marcelo Camargo/Agência Brasil",
-"alt": "Fotografia de incêndio florestal"
-},
-{
-"id": 168281,
-"d": "2026-11-30 12:35",
-"t": "Presidência do STF e do CNJ debate modernização e integridade da magistratura",
-"r": "Ministro Edson Fachin destacou a importância da segurança jurídica, da valorização da carreira e do diálogo com as entidades representativas",
-"url": "https://noticias.stf.jus.br/postsnoticias/presidencia-do-stf-e-do-cnj-dialoga-com-entidades-da-magistratura-sobre-modernizacao-integridade-e-estabilidade-da-carreira/",
-"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/11/WhatsApp-Image-2026-11-30-at-12.07.17-1-1024x673.jpeg",
-"alt": "Fotografia da mesa do evento com o ministro Fachin falando no centro."
-},
-{
-"id": 168278,
-"d": "2026-11-30 11:21",
-"t": "STF apresenta pesquisa nacional e experiências de escuta territorializada em encontro de ouvidores judiciais",
-"r": "Participação da Ouvidoria do Supremo destacou o fortalecimento das ouvidorias judiciais e a superação de barreiras de acesso à Justiça",
-"url": "https://noticias.stf.jus.br/postsnoticias/stf-apresenta-pesquisa-nacional-e-experiencias-de-escuta-territorializada-em-encontro-de-ouvidores-judiciais/",
-"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/11/WhatsApp-Image-2026-11-30-at-10.29.42-1024x730.jpeg"
-},
-{
-"id": 168239,
-"d": "2026-11-30 10:00",
-"t": "Ordinária, extraordinária ou solene: conheça os tipos de sessão do STF",
-"r": "Entenda como funcionam essas sessões e quem define os julgamentos",
-"url": "https://noticias.stf.jus.br/postsnoticias/ordinaria-extraordinaria-ou-solene-conheca-os-tipos-de-sessao-do-stf/",
-"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/11/EXTRA-STF-Dados-Tipos-de-sessoes-no-Supremo-700x374-1.png",
-"alt": "Ilustração com a logo do STF Dados, junto com elementos visuais que remetem a julgamentos do Tribunal"
-},
-{
-"id": 168270,
-"d": "2026-11-30 09:15",
-"t": "STF vai analisar prazo para ações de indenização por danos morais indiretos na Justiça do Trabalho",
-"r": "Discussão envolve aplicação do prazo de dois anos da legislação trabalhista ou de três anos do Código Civil",
-"url": "https://noticias.stf.jus.br/postsnoticias/stf-vai-analisar-prazo-para-acoes-de-indenizacao-por-danos-morais-indiretos-na-justica-do-trabalho/",
-"foto": "https://noticias.stf.jus.br/wp-content/uploads/2026/03/Fachada-do-STF-Antonio-7-1024x625.jpg",
-"cred": "Foto: Antonio Augusto/STF",
-"alt": "Foto aérea da lateral do prédio do STF. Ao fundo, anexo IV da Câmara dos Deputados"
 }
 ]
 }
