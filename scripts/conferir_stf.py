@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-LIMITE = 5  # dias: a maior pausa normal é de quinta a segunda (4 dias)
+LIMITE = 9  # dias: a coleta do STF é semanal (segundas); 9 dá folga para uma segunda com o computador desligado
 arq = Path("site/data/manifest.json")
 if not arq.exists():
     sys.exit(0)
@@ -25,6 +25,6 @@ for nome in ("temas", "sumulas", "informativos", "composicao", "pauta"):
         atrasadas.append(f"{nome} ({dias:.0f} dias)")
 if atrasadas:
     print(f"::error title=Coleta do STF atrasada::Sem coleta do STF há mais de {LIMITE} dias: {', '.join(atrasadas)}. "
-          "Verifique a tarefa agendada \"Atualizar registro do STF\" (computador ligado e aplicativo aberto).")
+          "Verifique se o computador do escritório estava ligado na segunda-feira e se o portal do STF está recusando o acesso.")
     sys.exit(1)
 print("Coleta do STF em dia.")
