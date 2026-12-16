@@ -6,3 +6,5 @@
   Cache-Control: public, max-age=86400
 /data/noticias/*
   Cache-Control: public, max-age=86400
+/data/acordaos/*
+  Cache-Control: public, max-age=604800

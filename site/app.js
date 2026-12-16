@@ -52,36 +52,37 @@
   }
 
   // ================================================================ ícones
+  // Conjunto Lucide (lucide.dev, licença ISC): traço e proporções uniformes em todo o site.
   const I = {
-    painel: '<path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
-    radar: '<path d="M18 16v-5a6 6 0 1 0-12 0v5l-1.5 2h15z"/><path d="M10 21h4"/>',
-    composicao: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 14.1c2.7.4 4.8 2.8 4.8 5.9"/>',
-    destaques: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
-    pesquisa: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-    repetitivos: '<path d="M12 4v16M6.5 7h11M6.5 7 3.5 13h6zM17.5 7l-3 6h6z"/>',
-    pautas: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
-    verificar: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14l2 2 4-4"/>',
-    sobre: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
-    mais: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
-    externo: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
-    copiar: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
-    citar: '<path d="M5 7h5v5c0 3-1.6 5-4.5 6M14 7h5v5c0 3-1.6 5-4.5 6"/>',
-    salvar: '<path d="M6 4h12v17l-6-4-6 4z"/>',
-    x: '<path d="M6 6l12 12M18 6 6 18"/>',
-    mais1: '<path d="M12 5v14M5 12h14"/>',
-    seta: '<path d="m9 6 6 6-6 6"/>',
-    alerta: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
-    raio: '<path d="M13 3 5 13h6l-1 8 8-10h-6z"/>',
-    filtro: '<path d="M4 5h16l-6 8v5l-4 2v-7z"/>',
-    arquivo: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
-    semana: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h8M8 17.5h5"/>',
-    sumulas: '<path d="M5 4h11l3 3v13H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4.5"/>',
-    ordem: '<path d="M7 4v16M4 17l3 3 3-3M14 6h7M14 12h5M14 18h3"/>',
-    pasta: '<path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v9.3A1.5 1.5 0 0 1 19 19.5H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
-    polegar: '<path d="M7 11v9H4v-9zM7 11l4-7c1.3 0 2.2 1 2 2.3L12.5 10H19a1.8 1.8 0 0 1 1.8 2.1l-1.2 6.4A2 2 0 0 1 17.6 20H7"/>',
-    "polegar-b": '<path d="M7 13V4H4v9zM7 13l4 7c1.3 0 2.2-1 2-2.3L12.5 14H19a1.8 1.8 0 0 0 1.8-2.1l-1.2-6.4A2 2 0 0 0 17.6 4H7"/>',
-    circulo: '<circle cx="12" cy="12" r="7.5"/>',
-    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    painel: "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" /><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" /><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" /><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />",
+    radar: "<path d=\"M19.07 4.93A10 10 0 0 0 6.99 3.34\" /><path d=\"M4 6h.01\" /><path d=\"M2.29 9.62A10 10 0 1 0 21.31 8.35\" /><path d=\"M16.24 7.76A6 6 0 1 0 8.23 16.67\" /><path d=\"M12 18h.01\" /><path d=\"M17.99 11.66A6 6 0 0 1 15.77 16.67\" /><circle cx=\"12\" cy=\"12\" r=\"2\" /><path d=\"m13.41 10.59 5.66-5.66\" />",
+    composicao: "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /><circle cx=\"9\" cy=\"7\" r=\"4\" /><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /><path d=\"M16 3.13a4 4 0 0 1 0 7.75\" />",
+    destaques: "<path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z\" />",
+    pesquisa: "<circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
+    repetitivos: "<path d=\"m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /><path d=\"m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /><path d=\"M7 21h10\" /><path d=\"M12 3v18\" /><path d=\"M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2\" />",
+    pautas: "<path d=\"M8 2v4\" /><path d=\"M16 2v4\" /><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /><path d=\"M3 10h18\" /><path d=\"M8 14h.01\" /><path d=\"M12 14h.01\" /><path d=\"M16 14h.01\" /><path d=\"M8 18h.01\" /><path d=\"M12 18h.01\" /><path d=\"M16 18h.01\" />",
+    verificar: "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /><path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /><path d=\"m9 15 2 2 4-4\" />",
+    sobre: "<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M12 16v-4\" /><path d=\"M12 8h.01\" />",
+    mais: "<circle cx=\"12\" cy=\"12\" r=\"1\" /><circle cx=\"19\" cy=\"12\" r=\"1\" /><circle cx=\"5\" cy=\"12\" r=\"1\" />",
+    externo: "<path d=\"M15 3h6v6\" /><path d=\"M10 14 21 3\" /><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />",
+    copiar: "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />",
+    citar: "<path d=\"M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\" /><path d=\"M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\" />",
+    salvar: "<path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\" />",
+    x: "<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />",
+    mais1: "<path d=\"M5 12h14\" /><path d=\"M12 5v14\" />",
+    seta: "<path d=\"m9 18 6-6-6-6\" />",
+    alerta: "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /><path d=\"M12 9v4\" /><path d=\"M12 17h.01\" />",
+    raio: "<path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\" />",
+    arquivo: "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /><path d=\"M14 2v4a2 2 0 0 0 2 2h4\" />",
+    semana: "<rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /><path d=\"M16 2v4\" /><path d=\"M3 10h18\" /><path d=\"M8 2v4\" /><path d=\"M17 14h-6\" /><path d=\"M13 18H7\" /><path d=\"M7 14h.01\" /><path d=\"M17 18h.01\" />",
+    sumulas: "<path d=\"M15 12h-5\" /><path d=\"M15 8h-5\" /><path d=\"M19 17V5a2 2 0 0 0-2-2H4\" /><path d=\"M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3\" />",
+    ordem: "<path d=\"m3 16 4 4 4-4\" /><path d=\"M7 20V4\" /><path d=\"M11 4h10\" /><path d=\"M11 8h7\" /><path d=\"M11 12h4\" />",
+    pasta: "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />",
+    polegar: "<path d=\"M7 10v12\" /><path d=\"M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z\" />",
+    "polegar-b": "<path d=\"M17 14V2\" /><path d=\"M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z\" />",
+    circulo: "<circle cx=\"12\" cy=\"12\" r=\"10\" />",
+    link: "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />",
+    filtro: "<polygon points=\"22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3\" />",
   };
   const ico = (k, cls = "") => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}">${I[k] || ""}</svg>`;
 
@@ -813,6 +814,8 @@
   const temas = () => carregar("temas", async (t) => {
     const hist = await getJSON("data/historico_temas.json").catch(() => []);
     for (const x of t) {
+      // Temas recém-afetados às vezes chegam sem o tipo; na base do STJ, o padrão é "Tema".
+      if (!x.tp) x.tp = "Tema";
       // A base do STJ perde algumas quebras de linha ("desde que:(a)", "Seção).Vide"): devolve o espaço.
       for (const k of ["q", "tese", "anot", "info", "delim", "ant", "leg"]) if (x[k]) x[k] = espacarColados(x[k]);
       x._n = norm([x.tp, x.n, x.q, x.tese, x.ass, x.anot, x.info, x.delim, x.leg, x.sum, x.org, x.sit].join(" "));
@@ -1198,7 +1201,10 @@
     const ok = salvarP(); avisarSalvos();
     if (P.salvos[chave] && ok) toast(pastas().length ? "Salvo. Quer colocá-lo numa pasta?" : "Salvo na aba Salvos.", { rot: pastas().length ? "Escolher pasta" : "Criar pasta", fn: () => organizarSalvo(chave) });
     else if (P.salvos[chave]) toast("Não foi possível salvar neste navegador. Veja o aviso no alto da página.");
-    if (botao) { botao.setAttribute("aria-pressed", String(!!P.salvos[chave])); }
+    if (botao) {
+      botao.setAttribute("aria-pressed", String(!!P.salvos[chave]));
+      if (P.salvos[chave]) { botao.classList.remove("acabou-salvar"); void botao.offsetWidth; botao.classList.add("acabou-salvar"); }
+    }
   }
 
   // ======================================================= organização dos salvos
@@ -3184,6 +3190,38 @@
   }
   const esqueleto = () => `<div class="lista">${Array.from({ length: 3 }, () => `<div class="card item"><div class="esq" style="height:14px;width:40%"></div><div class="esq" style="height:12px;width:90%;margin-top:14px"></div><div class="esq" style="height:12px;width:75%;margin-top:8px"></div></div>`).join("")}</div>`;
   const vazio = (icone, tit, txt, acao = "") => `<div class="card vazio"><div class="vazio-ico">${ico(icone)}</div><h3>${tit}</h3><p>${txt}</p>${acao}</div>`;
+
+  // ================================================================ ATALHOS DE TECLADO
+  // "g" seguido de uma letra abre a seção (g v = Visão geral, g a = Atualize-se...); "?" lista os atalhos.
+  // Não valem enquanto se digita num campo. No Atualize-se continuam valendo j/k, s e o.
+  const ATALHOS_G = [["v", "painel"], ["a", "atualize"], ["e", "semana"], ["d", "destaques"], ["i", "infostf"], ["r", "radar"], ["l", "salvos"],
+    ["p", "pesquisa"], ["t", "repetitivos"], ["u", "sumulas"], ["c", "composicao"], ["f", "verificar"]];
+  let gEspera = 0;
+  function ajudaAtalhos() {
+    const secoes = ATALHOS_G.map(([k, id]) => [k, VIEWS.find((v) => v.id === id)]).filter(([, v]) => v && disponivel(v));
+    const li = (k, t) => `<li><span class="atalho-k">${k}</span> ${t}</li>`;
+    abrirGaveta("Teclado", "Atalhos de teclado", `
+      <h3>Em qualquer página</h3>
+      <ul class="lista-atalhos">${li("/", "Pesquisar")}${li("?", "Esta lista")}${li("Esc", "Fechar painel ou menu")}</ul>
+      <h3>Ir para uma seção</h3>
+      <p class="nota">Tecle <span class="atalho-k">g</span> e, em seguida, a letra.</p>
+      <ul class="lista-atalhos">${secoes.map(([k, v]) => li(`g</span> <span class="atalho-k">${k}`, esc(vdef(v).tit))).join("")}</ul>
+      <h3>No Atualize-se</h3>
+      <ul class="lista-atalhos">${li('j</span> ou <span class="atalho-k">↓', "Próxima novidade")}${li('k</span> ou <span class="atalho-k">↑', "Novidade anterior")}${li("s", "Salvar")}${li('o</span> ou <span class="atalho-k">Enter', "Abrir o tema ou o acórdão")}</ul>`);
+  }
+  document.addEventListener("keydown", (e) => {
+    const alvo = document.activeElement;
+    if (e.ctrlKey || e.metaKey || e.altKey || /input|textarea|select/i.test(alvo?.tagName || "") || alvo?.isContentEditable) return;
+    if (gEspera && Date.now() - gEspera < 1500) {
+      gEspera = 0;
+      const id = ATALHOS_G.find(([k]) => k === e.key.toLowerCase())?.[1], v = id && VIEWS.find((x) => x.id === id);
+      if (v && disponivel(v)) { e.preventDefault(); e.stopImmediatePropagation(); location.hash = `#${id}`; }
+      return;
+    }
+    gEspera = 0;
+    if (e.key === "g" && !e.shiftKey) { gEspera = Date.now(); return; }
+    if (e.key === "?") { e.preventDefault(); ajudaAtalhos(); }
+  });
 
   // ================================================================ PAINEL
   // Movimentações dos temas de repercussão geral: reconhecimento (ou não) da repercussão geral,
@@ -5508,12 +5546,15 @@
   const fundosCar = () => (D.man?.stf?.noticias?.fundos ? carregar("carrossel-fundos", (l) => l).catch(() => []) : Promise.resolve([]));
   function aplicarFundos(sls, fs) {
     if (!fs?.length) return sls;
-    const dia = Math.floor(Date.now() / 864e5), cont = {};
+    // Ponto de partida sorteado a cada visita: as imagens variam, sem repetir num mesmo carrossel.
+    const ini = {}, cont = {};
     for (const sl of sls) {
       if (sl.img && !sl.retrato) continue;
       const g = fs.filter((f) => f.trib === sl.trib); if (!g.length) continue;
+      if (ini[sl.trib] == null) ini[sl.trib] = Math.floor(Math.random() * g.length);
       const k = cont[sl.trib] = (cont[sl.trib] || 0) + 1;
-      const f = g[(dia * 3 + k) % g.length];
+      if (k > g.length) continue; // acabaram as imagens: o destaque fica no fundo de cor, sem repetir
+      const f = g[(ini[sl.trib] + k) % g.length];
       sl.bg = f.f; sl.bgG = f.g; sl.bgAlt = f.alt; sl.bgCred = f.cred;
     }
     return sls;
@@ -6429,6 +6470,12 @@
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
   const VERSAO = "2026.10.02";
   const NOVIDADES = [
+    ["2026-12-16", [
+      "Ícones redesenhados, com traço e proporções uniformes em todo o site.",
+      "Atalhos de teclado: tecle ? para ver a lista; g seguido de uma letra abre a seção (por exemplo, g a abre o Atualize-se e g p, a Pesquisa).",
+      "O carrossel da Visão geral varia as imagens a cada visita, sem repetir a mesma imagem no mesmo carrossel.",
+      "Corrigido o nome dos temas recém-afetados, que aparecia como “undefined” em algumas telas.",
+    ]],
     ["2026-10-19", [
       "Usuário individual: cada pessoa entra com o próprio e-mail e senha (na primeira vez, cria a conta na própria tela de entrada, em “Criar conta”), e o Meu radar, os salvos, as pastas e as anotações passam a ficar guardados na conta, disponíveis em qualquer computador ou celular. Na primeira entrada em cada navegador, o que já estava salvo nele é levado para a conta. O botão com a inicial, no alto da página, mostra a conta e permite trocar a senha ou sair.",
     ]],
