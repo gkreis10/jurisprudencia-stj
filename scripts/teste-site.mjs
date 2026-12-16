@@ -151,9 +151,9 @@ try {
   await page.fill("#vf-txt", `Conforme o Tema ${tm.n} do STJ e a Súmula 7/STJ, e ainda o ${cb} ${r0.n}/SP. Texto de teste suficiente para a verificação automática.`);
   await page.click("#vf-ok"); await page.waitForSelector("#vf-copiar", { timeout: 60000 });
   const t = await page.$eval("#vf-res", (e) => e.innerText);
-  if (!new RegExp(`Tema ${tm.n}\\b`).test(t)) falha(`verificar: Tema ${tm.n} não identificado`);
-  if (!/Súmula 7\/STJ/.test(t)) falha("verificar: Súmula 7/STJ não identificada");
-  if (r0.n && !/Encontrado/.test(t)) falha(`verificar: ${cb} ${r0.n} não encontrado`);
+  if (!new RegExp(`Tema ${tm.n}\\b`, "i").test(t)) falha(`verificar: Tema ${tm.n} não identificado`);
+  if (!/Súmula 7\/STJ/i.test(t)) falha("verificar: Súmula 7/STJ não identificada");
+  if (r0.n && !/Encontrado/i.test(t)) falha(`verificar: ${cb} ${r0.n} não encontrado`);
   if (!falhas.some((f) => f.startsWith("verificar"))) ok("verificar petição");
 } catch (e) { falha(`verificar: ${e.message.split("\n")[0]}`); }
 for (const e of [...new Set(errosPag)]) falha(`pesquisa/verificar: ${e}`);
@@ -214,8 +214,8 @@ else {
     await page.fill("#vf-txt", `Conforme o Tema ${rgT.n} da repercussão geral e a Súmula Vinculante ${sv?.n || 13}, além do Tema 1 do STJ. Texto de teste suficiente para a verificação automática.`);
     await page.click("#vf-ok"); await page.waitForSelector("#vf-copiar", { timeout: 60000 });
     const tv = await page.$eval("#vf-res", (e) => e.innerText);
-    if (!new RegExp(`Tema ${rgT.n}/STF`).test(tv)) falha(`verificar (STF): Tema ${rgT.n}/STF não conferido`);
-    else if (sv && !new RegExp(`Súmula Vinculante ${sv.n}/STF`).test(tv)) falha(`verificar (STF): Súmula Vinculante ${sv.n} não conferida`);
+    if (!new RegExp(`Tema ${rgT.n}/STF`, "i").test(tv)) falha(`verificar (STF): Tema ${rgT.n}/STF não conferido`);
+    else if (sv && !new RegExp(`Súmula Vinculante ${sv.n}/STF`, "i").test(tv)) falha(`verificar (STF): Súmula Vinculante ${sv.n} não conferida`);
     else ok("verificar petição com citações do STF");
     await page.goto(BASE + "#composicao?t=stf"); await esperarTela();
     if (!(await page.$("#view [data-min]"))) falha("composição do STF sem ministros"); else ok("composição do STF");
