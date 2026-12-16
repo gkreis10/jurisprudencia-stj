@@ -7,45 +7,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Radar STJ · Jurisprudência</title>
 <meta name="description" content="O que mudou no STJ: repetitivos, acórdãos relevantes, pautas e verificação de citações, com dados abertos oficiais atualizados diariamente.">
-<meta name="theme-color" content="#ffffff">
-<link rel="preload" href="vendor/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#0e1b2e">
+<link rel="preload" href="vendor/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2.5' y='2.5' width='27' height='27' fill='%23fff' stroke='%23b3261e' stroke-width='2.5'/%3E%3Cpath d='M11 23V9h5.6c2.9 0 4.6 1.5 4.6 3.9 0 2-1.2 3.3-3.1 3.7L22 23h-3.2l-3.4-6.1H14V23zm3-8.6h2.4c1.3 0 2-.6 2-1.6s-.7-1.6-2-1.6H14z' fill='%23b3261e'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f5bd3'/%3E%3Cpath d='M16 7v18M9.5 11h13M9.5 11l-3.5 7h7zM22.5 11l-3.5 7h7z' stroke='%23fff' stroke-width='1.9' fill='none' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
 <a class="pular" href="#view">Pular para o conteúdo</a>
 
-<header class="lateral capa" aria-label="Navegação principal">
-  <div class="capa-in">
-    <button type="button" class="marca" id="marca" aria-haspopup="menu" aria-expanded="false" aria-label="Radar STJ. Trocar o tribunal exibido" title="Trocar o tribunal exibido: STJ, STF ou os dois">
-      <span class="marca-txt"><b id="marca-nome">Radar STJ</b></span>
-      <svg class="marca-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
-    </button>
-    <span class="capa-base" id="lat-atualizado"></span>
-    <nav class="capa-util" id="capa-util" aria-label="Ferramentas e informações"></nav>
-    <div class="capa-acoes" id="capa-acoes">
-      <button type="button" class="topo-busca" id="topo-busca" aria-label="Pesquisar (atalho: /)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <span>Pesquisar</span><kbd>/</kbd>
-      </button>
-    </div>
-  </div>
+<aside class="lateral" aria-label="Navegação principal">
+  <button type="button" class="marca" id="marca" aria-haspopup="menu" aria-expanded="false" aria-label="Radar STJ. Trocar o tribunal exibido" title="Trocar o tribunal exibido: STJ, STF ou os dois">
+    <span class="marca-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v16M6.5 7h11M6.5 7 3.5 13h6zM17.5 7l-3 6h6z"/></svg></span>
+    <span class="marca-txt"><b id="marca-nome">Radar STJ</b><small>Jurisprudência em movimento</small></span>
+    <svg class="marca-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+  </button>
   <nav class="menu" id="menu"></nav>
-</header>
+  <div class="lateral-rodape">
+    <div class="fonte-ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3.1 8.4 7.5 9.5 4.4-1.1 7.5-5.1 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span><b>Fontes oficiais</b><small id="lat-atualizado">Dados Abertos STJ</small></span></div>
+  </div>
+</aside>
 
 <div class="conteudo">
   <header class="topo" id="topo">
     <div class="topo-in">
       <div class="topo-tit">
-        <button type="button" class="trib-movel" id="trib-movel" aria-haspopup="menu" aria-expanded="false" title="Trocar o tribunal exibido"><span id="trib-movel-nome">Radar STJ</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
-        <span id="topo-sobre" hidden></span>
+        <p class="sobretitulo topo-sobre-linha"><button type="button" class="trib-movel" id="trib-movel" aria-haspopup="menu" aria-expanded="false" title="Trocar o tribunal exibido"><span id="trib-movel-nome">Radar STJ</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button><span id="topo-sobre">Radar STJ</span></p>
         <h1 id="topo-titulo" tabindex="-1">Carregando…</h1>
       </div>
+      <button type="button" class="btn btn-claro topo-busca" id="topo-busca" aria-label="Pesquisar (atalho: /)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>Pesquisar</span><kbd>/</kbd>
+      </button>
     </div>
   </header>
   <main id="view" class="view" tabindex="-1"></main>
-  <footer class="rodape"><span id="rod-fonte"></span> <span id="rod-atualizado"></span></footer>
+  <footer class="rodape"><span id="rod-fonte">Fonte: Portal de Dados Abertos do Superior Tribunal de Justiça. Projeto independente, sem vínculo com o STJ. A relevância é calculada automaticamente; confira sempre o inteiro teor oficial.</span> <span id="rod-atualizado"></span></footer>
 </div>
 
 <nav class="barra-inf" id="barra-inf" aria-label="Navegação"></nav>
@@ -54,7 +52,7 @@
 <section class="gaveta" id="gaveta" role="dialog" aria-modal="true" aria-labelledby="gaveta-tit" hidden>
   <header class="gaveta-cab">
     <button type="button" class="btn-ico gaveta-voltar" id="gaveta-voltar" aria-label="Voltar" title="Voltar" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="gaveta-tits"><p class="gaveta-sobre" id="gaveta-sobre"></p><h2 id="gaveta-tit"></h2></div>
+    <div class="gaveta-tits"><p class="sobretitulo" id="gaveta-sobre"></p><h2 id="gaveta-tit"></h2></div>
     <button type="button" class="btn-ico" id="gaveta-fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </header>
   <div class="gaveta-corpo" id="gaveta-corpo"></div>
