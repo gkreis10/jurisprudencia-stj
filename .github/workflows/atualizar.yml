@@ -38,6 +38,7 @@ jobs:
     outputs:
       coleta: ${{ steps.coleta.outcome }}
       stf: ${{ steps.stf.outcome }}
+      teses: ${{ steps.teses.outcome }}
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
@@ -71,7 +72,7 @@ jobs:
         shell: powershell
         run: |
           python -m venv .venv
-          .\.venv\Scripts\python.exe -m pip install --quiet pdfplumber
+          .\.venv\Scripts\python.exe -m pip install --quiet pdfplumber beautifulsoup4
 
       # Se o portal do STJ recusar o acesso (erro 403), a coleta para no primeiro recuo e esta
       # etapa termina com erro; as fontes que já tinham sido atualizadas ficam gravadas e as
@@ -102,23 +103,32 @@ jobs:
         shell: powershell
         run: .\.venv\Scripts\python.exe scripts\stf.py --coletar --minutos 40
 
-      # Grava no repositório o registro do STF que mudou. Envios feitos por esta rotina não
-      # disparam outra execução; o job "publicar" lê a versão mais recente do repositório.
-      - name: Gravar o registro do STF
-        if: ${{ always() && steps.stf.outcome == 'success' }}
+      # Jurisprudência em Teses e ministros do STJ (antes coletados pelo navegador, uma vez por
+      # semana). Uma vez por semana: na primeira coleta depois de 6 dias da anterior.
+      - name: Coletar Teses e ministros do STJ
+        id: teses
+        if: ${{ always() && steps.base.outcome != 'failure' }}
+        continue-on-error: true
+        shell: powershell
+        run: .\.venv\Scripts\python.exe scripts\coletar_stj_paginas.py --intervalo 6
+
+      # Grava no repositório os registros que mudaram (STF, Teses e ministros). Envios feitos por
+      # esta rotina não disparam outra execução; o job "publicar" lê a versão mais recente.
+      - name: Gravar os registros coletados
+        if: ${{ always() && steps.base.outcome != 'failure' }}
         continue-on-error: true
         shell: powershell
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add fontes/stf
+          git add fontes/stf fontes/teses fontes/composicao
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) {
-            Write-Output "Registro do STF sem mudanças."
+            Write-Output "Registros sem mudanças."
             exit 0
           }
           $hoje = Get-Date -Format "dd/MM/yyyy"
-          git commit -m "STF: coleta de $hoje (computador do escritório)"
+          git commit -m "Coleta de $hoje (computador do escritório): STF, Teses e ministros"
           git pull --rebase --autostash origin main
           if ($LASTEXITCODE -ne 0) { exit 1 }
           git push origin HEAD:main
@@ -244,6 +254,11 @@ jobs:
         run: |
           echo "::error::A coleta do STJ falhou (portal indisponível ou acesso recusado, ou o computador do escritório estava desligado). O site foi publicado com os dados anteriores dessas fontes."
           exit 1
+
+      - name: Avisar se a coleta de Teses e ministros falhou
+        if: ${{ always() && needs.coletar.result != 'skipped' && needs.coletar.outputs.teses == 'failure' }}
+        run: |
+          echo "::warning::A coleta da Jurisprudência em Teses ou dos ministros do STJ não foi concluída. Os dados anteriores foram mantidos; nova tentativa na próxima coleta."
 
       - name: Avisar se a coleta do STF falhou
         if: ${{ always() && needs.coletar.result != 'skipped' && needs.coletar.outputs.stf == 'failure' }}
