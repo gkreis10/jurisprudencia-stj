@@ -101,7 +101,14 @@ jobs:
         if: ${{ always() && steps.base.outcome != 'failure' }}
         continue-on-error: true
         shell: powershell
-        run: .\.venv\Scripts\python.exe scripts\stf.py --coletar --minutos 40
+        # Uma vez por semana (segunda-feira) ou à mão: o portal do STF passou a recusar acessos
+        # frequentes; com menos acessos, a coleta tem mais chance de ser aceita.
+        run: |
+          if ((Get-Date).DayOfWeek -ne 'Monday' -and '${{ github.event_name }}' -ne 'workflow_dispatch') {
+            Write-Output "STF: coleta semanal, às segundas-feiras."
+            exit 0
+          }
+          .\.venv\Scripts\python.exe scripts\stf.py --coletar --minutos 40
 
       # Jurisprudência em Teses e ministros do STJ (antes coletados pelo navegador, uma vez por
       # semana). Uma vez por semana: na primeira coleta depois de 6 dias da anterior.
@@ -196,6 +203,16 @@ jobs:
           else
             echo "Nenhuma cópia nova foi gravada nesta execução; as antigas foram mantidas."
           fi
+
+      # O plano gratuito do Supabase (login do site) pausa o projeto depois de 7 dias sem acesso,
+      # e então ninguém consegue entrar. Uma consulta leve a cada execução o mantém ativo. A chave
+      # usada é a pública do site (a mesma de site/acesso.js); a tabela é protegida por RLS.
+      - name: Manter o login (Supabase) ativo
+        continue-on-error: true
+        run: |
+          curl -sS -o /dev/null -w "Supabase: HTTP %{http_code}\n" --max-time 30 \
+            "https://zvyiqewdqpnmhueggawl.supabase.co/rest/v1/preferencias?select=*&limit=1" \
+            -H "apikey: sb_publishable_xuuzZPNKPS0zv8fualiemA__PeWP-q1"
 
       # O GitHub desativa rotinas agendadas de repositórios sem atividade por
       # 60 dias. Reativar a rotina a cada execução reinicia essa contagem.
