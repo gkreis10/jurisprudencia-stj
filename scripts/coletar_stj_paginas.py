@@ -7,6 +7,7 @@ rotina das demais coletas. Mesmos arquivos de saída e mesmo formato:
   fontes/teses/AAAA-MM-DD.json                       (sempre: registra também a data da conferência)
   fontes/composicao/ministros-atualizacoes.json      (só quando a lista ou um currículo mudou)
 Pausas entre as páginas, para não pesar no portal. Uso: python scripts/coletar_stj_paginas.py [--so teses|ministros]
+Na rotina "Atualizar e publicar" roda com --intervalo 6: uma vez por semana, na primeira coleta depois de 6 dias.
 """
 from __future__ import annotations
 
@@ -37,8 +38,14 @@ def log(*a):
 
 def ler(url: str, cod: str) -> BeautifulSoup:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9"})
-    with urllib.request.urlopen(req, timeout=90) as r:
-        return BeautifulSoup(r.read().decode(cod, errors="replace"), "html.parser")
+    for tentativa in range(3):  # página lenta: espera e tenta de novo (no máximo 3 vezes)
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return BeautifulSoup(r.read().decode(cod, errors="replace"), "html.parser")
+        except (TimeoutError, urllib.error.URLError) as e:
+            if isinstance(e, urllib.error.HTTPError) or tentativa == 2:
+                raise
+            time.sleep(15)
 
 
 def limpo(s) -> str:
@@ -288,7 +295,14 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--so", choices=["teses", "ministros"])
     ap.add_argument("--conferir", action="store_true", help="só compara com o que está guardado; não grava")
+    ap.add_argument("--intervalo", type=int, default=0,
+                    help="só coleta se a última coleta das Teses tiver pelo menos N dias (rotina semanal)")
     a = ap.parse_args()
+    if a.intervalo and not a.conferir:
+        _, ultima = ultima_coleta()
+        if ultima and (date.today() - date.fromisoformat(ultima)).days < a.intervalo:
+            log(f"Teses e ministros: última coleta em {ultima}; a próxima será feita a partir de {a.intervalo} dias.")
+            return 0
     erros = 0
     for nome, fn in (("teses", coletar_teses), ("ministros", coletar_ministros)):
         if a.so and a.so != nome:
