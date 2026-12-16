@@ -40,6 +40,34 @@ jobs:
           $py | Set-Content -Encoding utf8 teste_stj.py
           python teste_stj.py
 
+      # Um acesso a cada página que hoje só é coletada pelo navegador (Jurisprudência em Teses,
+      # ministros do STJ) e ao portal do STF, com o robô identificado, sem disfarce. Serve para saber
+      # se essas coletas podem rodar aqui, junto das demais.
+      - name: Um acesso às páginas de Teses, ministros e STF
+        shell: powershell
+        run: |
+          $py = @'
+          import urllib.request, urllib.error, time
+          UA = "RadarSTJ/1.0 (https://jurisprudencia-stj-gkreis10.pages.dev/)"
+          for nome, url in [
+              ("Teses (SCON/jt)", "https://processo.stj.jus.br/SCON/jt/jt.jsp"),
+              ("Ministros STJ", "https://www.stj.jus.br/web/verMinistrosSTJ?parametro=2"),
+              ("STF temas", "https://portal.stf.jus.br/jurisprudenciaRepercussao/pesquisarProcesso.asp"),
+              ("STF portal", "https://portal.stf.jus.br/"),
+          ]:
+              req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      print(nome, "HTTP", r.status, len(r.read()), "bytes")
+              except urllib.error.HTTPError as e:
+                  print(nome, "HTTP", e.code)
+              except Exception as e:
+                  print(nome, "erro", e)
+              time.sleep(3)
+          '@
+          $py | Set-Content -Encoding utf8 teste_paginas.py
+          python teste_paginas.py
+
       - name: A cópia dos dados do GitHub serve para este computador?
         id: copia
         uses: actions/cache/restore@v5
