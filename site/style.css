@@ -1608,3 +1608,57 @@ mark { background: var(--real); color: var(--tx); box-shadow: inset 0 -2px 0 rgb
 .lt-d { color: var(--tx-3); font-variant-numeric: tabular-nums; font-size: 13px; }
 .lt-t { color: var(--tx-2); font-weight: 600; font-size: 13px; }
 @media (max-width: 640px) { .lt li { grid-template-columns: 1fr; gap: 2px; } }
+/* Meu radar em abas: Novidades, Assuntos, Processos e OAB */
+.rd-abas .segmentos .n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 99px; background: var(--sup-3); color: var(--tx-2); font-size: 11.5px; font-weight: 650; line-height: 18px; text-align: center; }
+.rd-gerir { margin: 14px 0 4px; }
+.rd-gerir:empty { display: none; }
+.rd-add { display: flex; gap: 8px; max-width: 620px; }
+.rd-add input { flex: 1; min-width: 0; height: 40px; border: 1px solid var(--linha-2); border-radius: 10px; background: var(--sup); color: var(--tx); padding: 0 12px; font: inherit; }
+.rd-add .btn { height: 40px; white-space: nowrap; }
+.rd-gerir > .nota { margin: 6px 0 0; }
+.rd-tags { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.rd-tags .tag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rd-tags .tag .tag-txt { width: auto; height: auto; border-radius: 0; display: inline; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.rd-tags .tag.atual { box-shadow: inset 0 0 0 1.5px var(--pri); }
+.rd-sug { margin-top: 12px; align-items: center; }
+.rd-resumo { margin: 0; }
+.rd-aba-assunto .pan-termos { display: none; }
+.rd-item { margin: 0 0 26px; }
+.rd-item-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--linha); }
+.rd-item-cab h3 { margin: 0; font: 700 17px/1.3 var(--ui); }
+.rd-item-cab .dir { margin-left: auto; font-size: 13px; }
+.rd-item-vazio { margin: 4px 0 0; }
+.rd-item .lista { margin: 0; }
+.rd-mais { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 26px 0 0; font-size: 13px; }
+@media (max-width: 640px) { .rd-add { flex-direction: column; } }
+/* Salvos: blocos por tipo */
+.lista > .sv-sec { list-style: none; display: flex; align-items: baseline; gap: 8px; margin: 18px 2px 2px; padding-bottom: 6px; border-bottom: 1px solid var(--linha); }
+.lista > .sv-sec:first-child { margin-top: 0; }
+.sv-sec h3 { margin: 0; font: 700 15px/1.3 var(--ui); color: var(--tx); }
+.sv-sec .n { font-size: 13px; color: var(--tx-3); }
+/* Ementa: indexação em letra de interface, trecho de abertura e corpo estruturado */
+.verb-top { margin: 0; font: 500 14px/1.5 var(--ui); color: var(--tx-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.verb-top-g { -webkit-line-clamp: unset; display: block; margin-bottom: 6px; }
+.em-trecho { margin: 8px 0 0; font: 16px/1.6 var(--serif); color: var(--tx); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 96ch; }
+.item.em-aberta .em-trecho { display: none; }
+.item.em-aberta .verb-top { -webkit-line-clamp: unset; display: block; }
+.ementa { font: 15.5px/1.62 var(--serif); color: var(--tx); max-width: 96ch; padding-top: 8px; }
+.ementa .em-sec { margin: 16px 0 6px; font: 650 13px/1.3 var(--ui); color: var(--tx-3); }
+.ementa .em-sec:first-child { margin-top: 4px; }
+.ementa .em-p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.ementa .em-p.num { display: grid; grid-template-columns: 3.1em 1fr; gap: 0 4px; }
+.ementa .em-n { color: var(--tx-3); font: 500 13px/1.85 var(--ui); font-variant-numeric: tabular-nums; }
+.ementa .em-tese { background: var(--tese-bg); border-left: 3px solid var(--tese-borda); padding: 8px 12px; border-radius: 0 8px 8px 0; }
+.ementa .em-disp { font-weight: 650; }
+.ementa .em-ref { font: 13px/1.55 var(--ui); color: var(--tx-2); }
+@media (max-width: 640px) { .ementa .em-p.num { grid-template-columns: 2.6em 1fr; } }
+/* Rodapé: a fonte, a versão e a situação das fontes ficam só no Sobre */
+.rodape { display: none; }
+.sobre-situacao { font: 13.5px/1.55 var(--ui); color: var(--tx-2); background: var(--sup-2); border-radius: 10px; padding: 10px 14px; margin: 0 0 16px; }
+.sobre-situacao p { margin: 0; }
+.sobre-situacao p + p { margin-top: 4px; }
+/* Logotipo (balança sobre livro) */
+.marca-ico.marca-logo { background: none; box-shadow: none; border-radius: 9px; overflow: hidden; }
+.marca-ico.marca-logo img { width: 100%; height: 100%; display: block; }
+/* Cartões mais enxutos: nas listas, a etiqueta mostra só a matéria (a subárea aparece ao passar o mouse e na ficha) */
+.lista .item .selo.area .sub, .lista-notas .selo.area .sub { display: none; }

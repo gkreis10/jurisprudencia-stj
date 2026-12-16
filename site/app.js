@@ -258,7 +258,7 @@
   }
   const seloArea = (k, attrs = "") => `<span class="selo area" style="--h:${AREA_COR[k] ?? 222}"${attrs}>${esc(AREAS[k] || k)}</span>`;
   // Selo da matéria com a submatéria, quando houver ("Civil · Contratos").
-  const seloMat = (ar = [], sa = [], max = 1) => (ar || []).slice(0, max).map((a) => { const s = (sa || []).find((x) => x.startsWith(a + "/") && SUBAREAS[a]?.[x.split("/")[1]]); return `<span class="selo area" style="--h:${AREA_COR[a] ?? 222}">${esc(AREAS[a] || a)}${s ? `<span class="sub"> · ${esc(rotMat(s, true))}</span>` : ""}</span>`; }).join("");
+  const seloMat = (ar = [], sa = [], max = 1) => (ar || []).slice(0, max).map((a) => { const s = (sa || []).find((x) => x.startsWith(a + "/") && SUBAREAS[a]?.[x.split("/")[1]]); return `<span class="selo area" style="--h:${AREA_COR[a] ?? 222}"${s ? ` title="${esc(AREAS[a] || a)}: ${esc(rotMat(s, true))}"` : ""}>${esc(AREAS[a] || a)}${s ? `<span class="sub"> · ${esc(rotMat(s, true))}</span>` : ""}</span>`; }).join("");
   // Seletor de matérias em dois painéis: à esquerda as matérias; à direita os assuntos
   // da matéria aberta, agrupados como na lei de regência. No celular, um painel por vez.
   function htmlMaterias({ cont, sel, aberta, todas = "Todas as matérias", op = (v) => `data-op="${esc(v)}"`, todasOn, selReal = sel }) {
@@ -1103,6 +1103,46 @@
   }
   const REG_AC = new Map();
   const mesDe = (r) => String(r.m || r.dj || r.dd || "").slice(0, 7);
+  // ================================================================ EMENTA ESTRUTURADA
+  // Ementas no modelo do CNJ (I. Caso em exame, II. Questão em discussão, III. Razões de decidir,
+  // IV. Dispositivo e tese) ganham títulos de seção; parágrafos numerados ficam com o número à
+  // margem; a tese e o dispositivo aparecem destacados; dispositivos e jurisprudência citados, em
+  // letra menor.
+  const SEC_EM = /^(I{1,3}|IV|V|VI)\s*[.\-–]\s*([A-ZÀ-Ý][A-ZÀ-Ý ,/]+)\.?$/;
+  const titSec = (t) => t.charAt(0) + t.slice(1).toLowerCase();
+  function partesEmenta(corpo) {
+    const ps = corpo.map((x) => x.trim()).filter(Boolean);
+    const estruturada = ps.some((x) => SEC_EM.test(x));
+    return { ps, estruturada };
+  }
+  function ementaHTML(corpo, termos = []) {
+    const { ps, estruturada } = partesEmenta(corpo);
+    let sec = "", emTese = false;
+    const out = [];
+    const ehRefLinha = (x) => /^(dispositivos? relevantes? citados?|jurisprud[eê]ncia relevante citada|legisla[cç][aã]o relevante citada)/i.test(x);
+    ps.forEach((x, i) => {
+      const m = SEC_EM.exec(x);
+      if (m) { sec = norm(m[2]); emTese = false; out.push(`<h4 class="em-sec">${esc(titSec(m[2].trim()))}</h4>`); return; }
+      const num = /^((?:\d+\.)+\d*|[IVX]+\s*[-–.])\s+(.*)$/s.exec(x);
+      const corpoP = destacar(esc(num ? num[2] : x), termos);
+      const ehRef = ehRefLinha(x);
+      if (/^tese(s)? de julgamento|^teses?:/i.test(x)) emTese = true;
+      else if (ehRefLinha(x)) emTese = false;
+      const ehTese = emTese;
+      const ehDisp = !estruturada ? i === ps.length - 1 && /(provid|conhecid|rejeitad|acolhid|denegad|concedid|prejudicad|homologad|julgad)[oa]s?\.?$/i.test(x) : /dispositivo/.test(sec) && /^(\d+\.\s*)?(agravo|recurso|embargos|ordem|habeas|pedido|a[cç][aã]o|conflito|reclama|mandado)/i.test(num ? num[2] : x);
+      const cls = ehRef ? "em-ref" : ehTese ? "em-tese" : ehDisp ? "em-disp" : "";
+      out.push(`<p class="em-p${num ? " num" : ""}${cls ? ` ${cls}` : ""}">${num ? `<span class="em-n">${esc(num[1])}</span>` : ""}<span>${corpoP}</span></p>`);
+    });
+    return `<div class="ementa${estruturada ? " estruturada" : ""}">${out.join("")}</div>`;
+  }
+  // Trecho de abertura para o cartão: a questão em discussão (modelo do CNJ) ou o primeiro parágrafo.
+  function trechoEmenta(corpo) {
+    const { ps } = partesEmenta(corpo);
+    const iq = ps.findIndex((x) => SEC_EM.test(x) && /quest/i.test(x));
+    const alvo = iq >= 0 ? ps[iq + 1] : ps.find((x) => !SEC_EM.test(x));
+    return (alvo || "").replace(/^((?:\d+\.)+\d*|[IVX]+\s*[-–.])\s+/, "");
+  }
+
   function blocoTese(r, termos, compacto = false) {
     const txt = r.tese || r.tj;
     if (!txt) return "";
@@ -1127,8 +1167,9 @@
         <span class="meta"><span>${esc(D.orgaos[r.o] || "")}</span>${r.rel ? `<span>Rel. ${esc(relatorFmt(r.rel))}</span>` : ""}${r.dd ? `<span>Julg. ${fmtData(r.dd)}</span>` : ""}<span>Publ. ${fmtData(r.dj)}</span></span></div>
       ${niv || motivos || areas ? `<div class="item-sel">${seloNivel(niv, r)}${motivos}${areas}</div>` : ""}
       ${blocoTese(r, termos, true)}
-      <p class="verb">${destacar(esc(frase(cab)), termos)}</p>
-      ${temCorpo ? `<div class="expansivel"><div><div class="texto-serif">${corpo.map((p) => `<p>${destacar(esc(p), termos)}</p>`).join("")}</div></div></div>` : ""}
+      <p class="verb-top">${destacar(esc(frase(cab)), termos)}</p>
+      ${temCorpo && trechoEmenta(corpo) ? `<p class="em-trecho">${destacar(esc(trechoEmenta(corpo)), termos)}</p>` : ""}
+      ${temCorpo ? `<div class="expansivel"><div>${ementaHTML(corpo, termos)}</div></div>` : ""}
       ${dups}${linhaRefs(em)}
       <div class="acoes">
         ${temCorpo ? `<button type="button" class="link-acao" data-a="ementa">Ver ementa completa</button>` : `<button type="button" class="link-acao" data-a="abrir">Ver julgado completo</button>`}
@@ -1149,7 +1190,7 @@
       const li = b.closest("[data-id]"); const r = REG_AC.get(li?.dataset.id); if (!r) return;
       const a = b.dataset.a;
       if (a === "ementa") {
-        const e = li.querySelector(".expansivel"); e.classList.toggle("aberto");
+        const e = li.querySelector(".expansivel"); e.classList.toggle("aberto"); li.classList.toggle("em-aberta", e.classList.contains("aberto"));
         b.textContent = e.classList.contains("aberto") ? "Recolher ementa" : "Ver ementa completa";
       }
       if (a === "abrir") abrirAcordao(r);
@@ -1185,8 +1226,8 @@
       </div>
       ${blocoTese(r, [])}
       <h3>Ementa</h3>
-      <p class="verb">${esc(frase(cab))}</p>
-      <div class="texto-serif" style="margin-top:10px">${corpo.map((p) => `<p>${esc(p)}</p>`).join("")}</div>
+      <p class="verb-top verb-top-g">${esc(frase(cab))}</p>
+      ${ementaHTML(corpo)}
       ${linhaRefs(r.em)}
       ${mencoes.length ? `<div class="mencoes"><b>A ementa menciona</b>${mencoes.map((k) => `<p><span>${esc(MOTIVOS[k])}.</span> ${esc(MOTIVOS_DICA[k])}</p>`).join("")}<p class="nota">Marcas automáticas, pelas palavras da ementa; confira no texto.</p></div>` : ""}
       ${extra ? `<h3>Dados do julgado</h3><dl class="dl">${extra}</dl>` : ""}`);
@@ -3314,7 +3355,8 @@
   const buscasG = () => (P.buscas = P.buscas || []);
   function desenharBuscas() {
     const el = $("#buscas-g"); if (!el) return;
-    const { v } = lerHash(), h = location.hash, temFiltro = h.includes("?") && !/[?&](importar|foco)=/.test(h);
+    // Parâmetros que só escolhem aba ou abrem algo não contam como filtro.
+    const { v } = lerHash(), h = location.hash, temFiltro = [...new URLSearchParams(h.split("?")[1] || "").entries()].some(([k, x]) => x && !["aba", "s", "foco", "importar", "pasta"].includes(k));
     const daqui = buscasG().filter((b) => b.v === v);
     const ja = buscasG().some((b) => b.h === h);
     el.hidden = !daqui.length && !temFiltro;
@@ -3737,67 +3779,62 @@
       gravarHash("radar", {});
     }
     if (p.get("aba") === "salvos") { location.replace("#salvos"); return; } // endereço antigo: os salvos têm aba própria
-    const aba = ["novidades", "assunto"].includes(p.get("aba")) ? p.get("aba") : (P.termos.length ? "assunto" : "novidades");
+    // Quatro abas: Novidades (o que surgiu), Assuntos (panorama), Processos e OAB. Cada aba tem o próprio
+    // campo para acrescentar o que se acompanha; nada mais fica empilhado no alto da página.
+    const ABAS = [["novidades", "Novidades"], ["assunto", "Assuntos"], ["processos", "Processos"], ...(comSTJ() ? [["oab", "OAB"]] : [])];
+    const aba = ABAS.some(([k]) => k === p.get("aba")) ? p.get("aba") : "novidades";
     const F = { nivel: "", tipo: "", area: "", termo: "", s: "pri" };
-    const vazioRadar = !P.termos.length && !P.procs.length && !P.oabs.length;
+    const contAba = { assunto: P.termos.length, processos: P.procs.length, oab: P.oabs.length };
     main.innerHTML = `
-      <div class="card card-pad radar-topo">
-        <div class="radar-cab">
-          <div class="radar-acomp"><h3>Você acompanha</h3><div class="tags" id="rd-todos"></div></div>
-          <button type="button" class="btn btn-claro btn-peq" id="rd-gerir" aria-expanded="${vazioRadar}">${ico("mais1")} Adicionar</button>
-        </div>
-        <div class="painel-filtros${vazioRadar ? "" : " fechado"}" id="rd-edit"><div>
-          <div class="radar-forms">
-            <div class="radar-bloco t-termos"><h3>Assunto</h3>
-              <form class="adicionar" data-lista="termos"><input placeholder='${comSTJ() ? 'Ex.: "prescrição intercorrente"' : 'Ex.: "liberdade de expressão"'}' aria-label="Novo assunto"><button class="btn btn-pri" type="submit" aria-label="Adicionar">${ico("mais1")}</button></form>
-              <p class="nota">Aceita "expressão exata", e, ou, não, prescri* (todas as formas da palavra) e tema 1234.</p></div>
-            <div class="radar-bloco t-procs"><h3>Processo</h3>
-              <form class="adicionar" data-lista="procs"><input placeholder="${comSTJ() ? "Ex.: REsp 2222623" : "Ex.: ADI 7903"}" aria-label="Novo processo"><button class="btn btn-pri" type="submit" aria-label="Adicionar">${ico("mais1")}</button></form>
-              <p class="nota">${comSTJ() ? "Avisa quando entrar em pauta, tiver acórdão ou decisão monocrática." : "Avisa quando entrar em pauta ou for citado no Informativo do STF."}</p></div>
-            ${comSTJ() ? `<div class="radar-bloco t-oabs"><h3>OAB</h3>
-              <form class="adicionar" data-lista="oabs"><input placeholder="Ex.: RS 12345" aria-label="Nova OAB"><button class="btn btn-pri" type="submit" aria-label="Adicionar">${ico("mais1")}</button></form>
-              <p class="nota">Mostra seus processos nas próximas pautas.</p></div>` : ""}
-          </div>
-          <div class="sugestoes" id="rd-sug"></div>
-          <div class="acoes" style="margin-top:10px"><button type="button" class="btn btn-fant btn-peq" id="rd-link" title="Quem receber o link verá os termos, processos e OABs que você acompanha.">${ico("link")} Copiar link para usar em outro aparelho</button>
-            <button type="button" class="btn btn-fant btn-peq" id="rd-copia">${ico("arquivo")} Cópia de segurança</button></div>
-        </div></div>
-      </div>
-      <div class="barra-filtros" style="justify-content:space-between;margin-top:20px">
-        <div class="segmentos" role="tablist">
-          <button type="button" role="tab" data-aba="assunto" aria-selected="${aba === "assunto"}">Panorama por assunto</button>
-          <button type="button" role="tab" data-aba="novidades" aria-selected="${aba === "novidades"}">Novidades</button>
-        </div>
+      <div class="barra-filtros rd-abas">
+        <div class="segmentos" role="tablist">${ABAS.map(([k, r]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${r}${contAba[k] ? ` <span class="n">${contAba[k]}</span>` : ""}</button>`).join("")}</div>
         <button type="button" class="btn btn-fant btn-peq" id="rd-visto" hidden>Marcar tudo como visto</button>
       </div>
+      <div class="rd-gerir rd-aba-${aba}" id="rd-gerir-area"></div>
       <div class="fd-filtros filtros-lista" id="rd-pil" hidden></div>
-      <div id="rd-corpo" style="margin-top:6px"></div>`;
+      <div id="rd-corpo" class="rd-aba-${aba}" style="margin-top:6px"></div>
+      <p class="rd-mais"><button type="button" class="link-acao" id="rd-link">${ico("link")} Copiar link com o que você acompanha</button><button type="button" class="link-acao" id="rd-copia">${ico("arquivo")} Cópia de segurança</button></p>`;
     const SUGESTOES = !comSTJ() ? ['"liberdade de expressão"', '"direito à saúde"', '"imunidade tributária"', '"improbidade administrativa"', '"ICMS"', '"servidor público"', '"tema 69"'] : ['"prescrição intercorrente"', '"plano de saúde"', '"dano moral" e "in re ipsa"', '"honorários advocatícios"', '"recuperação judicial"', '"alimentos"', '"bem de família"', '"execução fiscal"'];
-    const ROT_K = { termos: "Assunto", procs: "Processo", oabs: "OAB" };
-    const redesenharTags = () => {
-      const tags = ["termos", "procs", "oabs"].flatMap((k) => P[k].map((v, i) => `<span class="tag t-${k}" title="${ROT_K[k]}">${esc(v)}<button type="button" data-rm="${k}|${i}" aria-label="Remover ${esc(v)}">${ico("x")}</button></span>`));
-      $("#rd-todos", main).innerHTML = tags.join("") || `<span class="nota">Nada ainda. Adicione um assunto, um processo ou a sua OAB.</span>`;
-      const sug = SUGESTOES.filter((s) => !P.termos.includes(s)).slice(0, 5);
-      $("#rd-sug", main).innerHTML = sug.length && P.termos.length < 3 ? `<p class="nota" style="margin-top:14px">Sugestões:</p><div class="chips" style="margin-top:6px">${sug.map((s) => `<button type="button" class="chip" aria-pressed="false" data-sug='${esc(s)}'>${ico("mais1")} ${esc(s.replace(/"/g, ""))}</button>`).join("")}</div>` : "";
+    const CFG = {
+      assunto: { k: "termos", ph: comSTJ() ? 'Ex.: "prescrição intercorrente"' : 'Ex.: "liberdade de expressão"', rot: "Acompanhar um assunto", nota: 'Aceita "expressão exata", e, ou, não, prescri* (todas as formas da palavra) e tema 1234.' },
+      processos: { k: "procs", ph: comSTJ() ? "Ex.: REsp 2222623" : "Ex.: ADI 7903", rot: "Acompanhar um processo", nota: comSTJ() ? "Avisa quando entrar em pauta, tiver acórdão ou decisão monocrática, ou for ligado a um tema." : "Avisa quando entrar em pauta ou for citado no Informativo do STF." },
+      oab: { k: "oabs", ph: "Ex.: RS 12345", rot: "Acompanhar uma OAB", nota: "Mostra os processos dessa OAB nas próximas pautas." },
     };
-    redesenharTags();
-    $$("form.adicionar", main).forEach((f) => f.addEventListener("submit", (e) => {
+    const gerir = () => {
+      const area = $("#rd-gerir-area", main);
+      if (aba === "novidades") {
+        const partes = [[P.termos.length, "assunto", "assuntos", "assunto"], [P.procs.length, "processo", "processos", "processos"], [P.oabs.length, "OAB", "OABs", "oab"]].filter(([n]) => n);
+        area.innerHTML = partes.length ? `<p class="nota rd-resumo">Você acompanha ${partes.map(([n, s1, s2, k]) => `<button type="button" class="link-acao" data-ir-aba="${k}">${n} ${n === 1 ? s1 : s2}</button>`).join(", ")}.</p>` : "";
+        return;
+      }
+      const c = CFG[aba], lista = P[c.k];
+      const sug = aba === "assunto" ? SUGESTOES.filter((x) => !P.termos.includes(x)).slice(0, 5) : [];
+      area.innerHTML = `<form class="adicionar rd-add" data-lista="${c.k}"><input placeholder='${esc(c.ph)}' aria-label="${c.rot}"><button class="btn btn-pri" type="submit">${ico("mais1")} Acompanhar</button></form>
+        <p class="nota">${c.nota}</p>
+        ${lista.length ? `<div class="tags rd-tags">${lista.map((v, i) => `<span class="tag t-${c.k}${aba === "assunto" && v === (D.radarPan || P.termos[0]) ? " atual" : ""}">${aba === "assunto" ? `<button type="button" class="tag-txt" data-pan-sel="${esc(v)}">${esc(v.replace(/"/g, ""))}</button>` : esc(v)}<button type="button" data-rm="${c.k}|${i}" aria-label="Deixar de acompanhar ${esc(v)}">${ico("x")}</button></span>`).join("")}</div>` : ""}
+        ${sug.length && P.termos.length < 3 ? `<div class="chips rd-sug"><span class="nota">Sugestões:</span>${sug.map((x) => `<button type="button" class="chip" aria-pressed="false" data-sug='${esc(x)}'>${ico("mais1")} ${esc(x.replace(/"/g, ""))}</button>`).join("")}</div>` : ""}`;
+    };
+    gerir();
+    $("#rd-gerir-area", main).addEventListener("submit", (e) => {
+      const f = e.target.closest("form.adicionar"); if (!f) return;
       e.preventDefault();
       const k = f.dataset.lista, inp = $("input", f); let v = inp.value.trim(); if (!v) return;
       if (k === "oabs") { const o = normOAB(v); if (!o) return toast("Informe UF e número, por exemplo RS 12345."); v = o; }
       if (k === "procs" && !digitos(v)) return toast("Informe o número do processo.");
       if (!P[k].includes(v)) P[k].push(v);
-      salvarP(); inp.value = "";
-      if (k === "termos" && aba !== "assunto" && !p.get("aba")) { D.radarPan = v; gravarHash("radar", { aba: "assunto" }); atualizarContadorRadar(); return vRadar(main, new URLSearchParams("aba=assunto")); }
       if (k === "termos") D.radarPan = v;
-      redesenharTags(); render(); atualizarContadorRadar();
-    }));
-    $("#rd-gerir", main).addEventListener("click", (e) => { const pf = $("#rd-edit", main); pf.classList.toggle("fechado"); e.currentTarget.setAttribute("aria-expanded", String(!pf.classList.contains("fechado"))); });
-    $(".radar-topo", main).addEventListener("click", (e) => {
+      salvarP(); atualizarContadorRadar(); vRadar(main, new URLSearchParams(`aba=${aba}`));
+    });
+    $("#rd-gerir-area", main).addEventListener("click", (e) => {
+      const ir = e.target.closest("[data-ir-aba]"); if (ir) { gravarHash("radar", { aba: ir.dataset.irAba }); return vRadar(main, new URLSearchParams(`aba=${ir.dataset.irAba}`)); }
       const s = e.target.closest("[data-sug]");
-      if (s) { P.termos.push(s.dataset.sug); salvarP(); redesenharTags(); render(); atualizarContadorRadar(); return; }
+      if (s) { P.termos.push(s.dataset.sug); D.radarPan = s.dataset.sug; salvarP(); atualizarContadorRadar(); return vRadar(main, new URLSearchParams(`aba=${aba}`)); }
+      const sel = e.target.closest("[data-pan-sel]");
+      if (sel) { D.radarPan = sel.dataset.panSel; gerir(); return renderPanorama($("#rd-corpo", main)); }
       const b = e.target.closest("[data-rm]"); if (!b) return;
-      const [k, i] = b.dataset.rm.split("|"); P[k].splice(+i, 1); salvarP(); redesenharTags(); render(); atualizarContadorRadar();
+      const [k, i] = b.dataset.rm.split("|"); const [v] = P[k].splice(+i, 1); salvarP(); atualizarContadorRadar();
+      toast(`Deixou de acompanhar ${v.replace(/"/g, "")}.`, { rot: "Desfazer", fn: () => { P[k].splice(+i, 0, v); salvarP(); atualizarContadorRadar(); vRadar(main, new URLSearchParams(`aba=${aba}`)); } });
+      vRadar(main, new URLSearchParams(`aba=${aba}`));
     });
     $("#rd-copia").addEventListener("click", () => gerenciarPastas(true));
     $("#rd-link").addEventListener("click", () => {
@@ -3823,9 +3860,10 @@
     async function render() {
       const corpo = $("#rd-corpo", main);
       if (aba === "assunto") { $("#rd-pil", main).hidden = true; $("#rd-visto", main).hidden = true; return renderPanorama(corpo); }
+      if (aba === "processos" || aba === "oab") return renderPorItem(corpo, aba === "oab" ? P.oabs : P.procs);
       if (!P.termos.length && !P.procs.length && !P.oabs.length) {
         $("#rd-pil", main).hidden = true; $("#rd-visto", main).hidden = true;
-        corpo.innerHTML = vazio("radar", "Seu radar está vazio", "Adicione acima os assuntos que você acompanha, ou toque em uma das sugestões. O site mostra o que surgiu, por prioridade, e marca o que é novo desde a sua última visita.");
+        corpo.innerHTML = vazio("radar", "Seu radar está vazio", "Escolha o que acompanhar nas abas Assuntos, Processos ou OAB. As novidades aparecem aqui, por prioridade, com o que é novo desde a sua última visita.");
         return;
       }
       corpo.innerHTML = esqueleto();
@@ -3852,6 +3890,25 @@
         <div class="barra-res"><p><b>${fmtInt(vis.length)}</b> resultado(s) · novidades contadas desde ${fmtData(P.vistoEm)}</p></div>
         ${vis.length ? `<ol class="lista" id="rd-lista">${pgRd.fatia(vis).map((x) => itemRadarLinha(x, termos)).join("")}</ol>${pgRd.html(vis.length)}` : vazio("radar", "Nada neste filtro", "Troque os filtros acima para ver os demais resultados.")}`;
       const ul = $("#rd-lista", main); if (ul) ligarCards(ul);
+    }
+    // Processos e OABs: um bloco por item acompanhado, com o que apareceu sobre ele.
+    async function renderPorItem(corpo, itens) {
+      $("#rd-pil", main).hidden = true; $("#rd-visto", main).hidden = true;
+      if (!itens.length) { corpo.innerHTML = vazio("radar", aba === "oab" ? "Nenhuma OAB acompanhada" : "Nenhum processo acompanhado", aba === "oab" ? "Informe acima a UF e o número da OAB para ver os processos dela nas próximas pautas." : "Informe acima a classe e o número do processo, como REsp 2222623."); return; }
+      corpo.innerHTML = esqueleto();
+      const todos = await calcularRadar();
+      if (viewAtual !== "radar") return;
+      corpo.innerHTML = itens.map((v) => {
+        const its = todos.filter((x) => x.termo === v).sort((a, b) => String(b.dNovo || b.d).localeCompare(String(a.dNovo || a.d)));
+        const num = digitos(v);
+        return `<section class="rd-item">
+          <header class="rd-item-cab"><h3>${esc(aba === "oab" ? `OAB ${v}` : v.replace(/\d{4,}/, (n) => fmtNumProc(n)))}</h3>
+            <span class="nota">${its.length ? `${its.length} ${its.length === 1 ? "registro" : "registros"}` : "Nada recente na base"}</span>
+            ${aba !== "oab" && comSTJ() ? `<a class="link-acao dir" href="#pesquisa?q=${encodeURIComponent(num)}&p=todo">Pesquisar nos acórdãos ${ico("seta")}</a>` : ""}</header>
+          ${its.length ? `<ol class="lista">${its.slice(0, 6).map((x) => itemRadarLinha(x, [])).join("")}</ol>` : `<p class="nota rd-item-vazio">${aba === "oab" ? "Nenhum processo dessa OAB nas pautas publicadas." : "Sem pauta, acórdão, decisão ou vínculo com tema encontrados. O site avisa quando surgir algo."}</p>`}
+        </section>`;
+      }).join("");
+      $$(".lista", corpo).forEach((ul) => ligarCards(ul));
     }
     // Panorama: o estado da jurisprudência do STJ sobre cada assunto acompanhado.
     async function renderPanorama(corpo) {
@@ -3932,7 +3989,7 @@
       $$("[data-pan-ir]", corpo).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); $(`#pan-${a.dataset.panIr}`, corpo)?.scrollIntoView({ behavior: "smooth", block: "start" }); }));
       $("[data-pan-ampliar]", corpo)?.addEventListener("click", () => {
         const novo = sel.replace(/"/g, "").trim(), i = P.termos.indexOf(sel);
-        if (i >= 0 && !P.termos.includes(novo)) P.termos[i] = novo; D.radarPan = novo; salvarP(); redesenharTags(); renderPanorama(corpo); atualizarContadorRadar();
+        if (i >= 0 && !P.termos.includes(novo)) P.termos[i] = novo; D.radarPan = novo; salvarP(); gerir(); renderPanorama(corpo); atualizarContadorRadar();
       });
       const ul = $("#pan-ac", corpo); if (ul) ligarCards(ul);
       if (comSTF()) await renderPanoramaSTF(corpo, sel, true);
@@ -4043,7 +4100,12 @@
       && (ignora === "ar" || !SV.ar || i.ar.includes(SV.ar))
       && (!SV.mud || i.x.mudou)
       && (!SV.q || norm(SV.q).split(/\s+/).every((w) => i.txt.includes(w)));
-    const visiveis = () => itens.filter((i) => passa(i)).sort(SV.ord === "data" ? (a, b) => dataSalvo(b.x).localeCompare(dataSalvo(a.x)) : (a, b) => (b.x.salvoEm || "").localeCompare(a.x.salvoEm || ""));
+    // Com todos os tipos à vista, a lista vem separada em blocos: precedentes, julgados, Informativo e pautas.
+    const GRUPO_SV = { t: 0, s: 0, j: 0, a: 1, d: 1, i: 2, p: 3 };
+    const ROT_GRUPO_SV = ["Precedentes, súmulas e teses", "Acórdãos e decisões", "Informativo", "Pautas"];
+    const agrupar = () => !SV.tp && !SV.q;
+    const visiveis = () => itens.filter((i) => passa(i)).sort((a, b) => (agrupar() ? (GRUPO_SV[a.tp] ?? 1) - (GRUPO_SV[b.tp] ?? 1) : 0)
+      || (SV.ord === "data" ? dataSalvo(b.x).localeCompare(dataSalvo(a.x)) : (b.x.salvoEm || "").localeCompare(a.x.salvoEm || "")));
     const nomePasta = () => (SV.pasta === "_sem" ? "Sem pasta" : SV.pasta || "Todos os salvos");
 
     function desenharLado() {
@@ -4116,7 +4178,13 @@
         $("#sv-pag", main).innerHTML = ""; return;
       }
       const dj = vis.some((i) => i.tp === "d") ? `<p class="nota" style="margin:0 0 8px">Os acórdãos salvos a partir do DJEN passam a exibir a ementa assim que o STJ divulgar o arquivo mensal.</p>` : "";
-      lista.innerHTML = `${dj}<ol class="lista" id="sv-ol">${pg.fatia(vis).map((i) => i.li.replace(/<\/li>\s*$/, `${barra(i)}</li>`)).join("")}</ol>`;
+      let grupoAnt = -1;
+      const cont = {}; vis.forEach((i) => { const g = GRUPO_SV[i.tp] ?? 1; cont[g] = (cont[g] || 0) + 1; });
+      lista.innerHTML = `${dj}<ol class="lista" id="sv-ol">${pg.fatia(vis).map((i) => {
+        const g = GRUPO_SV[i.tp] ?? 1, cab = agrupar() && g !== grupoAnt ? `<li class="sv-sec"><h3>${ROT_GRUPO_SV[g]}</h3><span class="n">${fmtInt(cont[g])}</span></li>` : "";
+        grupoAnt = g;
+        return cab + i.li.replace(/<\/li>\s*$/, `${barra(i)}</li>`);
+      }).join("")}</ol>`;
       $("#sv-pag", main).innerHTML = pg.html(vis.length);
       ligarCards($("#sv-ol", lista));
     }
@@ -6433,7 +6501,24 @@
     }
     const citProc = new Map();
     const reP = /\b((?:(?:AgInt|AgRg|EDcl|EREsp|EAREsp)\s+(?:no|nos|na|em)\s+)*(?:REsp|AREsp|EREsp|EAREsp|RMS|HC|RHC|CC|MS|Rcl|AR|AgInt|AgRg))\s*(?:n[º°o.]*\s*)?(\d{1,3}(?:\.\d{3})+|\d{4,7})(?:\s*\/\s*([A-Z]{2}))?/g;
-    while ((m = reP.exec(txt))) { const nd = digitos(m[2]); if (nd.length < 4) continue; ocorr(citProc, `${classeBase(m[1]).toLowerCase()}-${nd}`, { cl: m[1].replace(/\s+/g, " "), n: nd, uf: m[3] || "" }, m.index, m[0].length); }
+    const jaVistos = new Set();
+    while ((m = reP.exec(txt))) { const nd = digitos(m[2]); if (nd.length < 4) continue; jaVistos.add(m.index); ocorr(citProc, `${classeBase(m[1]).toLowerCase()}-${nd}`, { cl: m[1].replace(/\s+/g, " "), n: nd, uf: m[3] || "" }, m.index, m[0].length); }
+    // Citações por extenso ("Recurso Especial n. 1.234.567/SP", "AgInt no Agravo em Recurso Especial ...")
+    // e siglas escritas de outro jeito ("Resp", "AResp", "Ag. Int."): convertidas para a sigla do STJ.
+    const EXT = [["agravo(?:s)? interno(?:s)?|ag\\.?\\s?int\\.?", "AgInt"], ["agravo(?:s)? regimenta(?:l|is)|ag\\.?\\s?rg\\.?", "AgRg"], ["embargos de declara[cç][aã]o|edcl", "EDcl"],
+      ["embargos de diverg[eê]ncia em agravo em recurso especial|earesp", "EAREsp"], ["embargos de diverg[eê]ncia em recurso especial|embargos de diverg[eê]ncia|eresp", "EREsp"],
+      ["agravo em recurso especial|aresp", "AREsp"], ["recurso especial|resp", "REsp"], ["recurso (?:ordin[aá]rio )?em mandado de seguran[cç]a|rms", "RMS"], ["mandado de seguran[cç]a", "MS"],
+      ["recurso (?:ordin[aá]rio )?em habeas corpus|rhc", "RHC"], ["habeas corpus", "HC"], ["conflito de compet[eê]ncia", "CC"], ["reclama[cç][aã]o", "Rcl"], ["a[cç][aã]o rescis[oó]ria", "AR"]];
+    const ORD_EXT = [3, 4, 5, 7, 9, 6, 8, 10, 0, 1, 2, 11, 12, 13].map((i) => EXT[i]); // nomes mais longos primeiro
+    const sigla = (t) => ORD_EXT.reduce((acc, [re, sg]) => acc.replace(new RegExp(`(?<![\\p{L}])(?:${re})(?![\\p{L}])`, "giu"), sg), t.trim());
+    const prefExt = EXT.slice(0, 3).map(([re]) => re).join("|"), baseExt = EXT.slice(3).map(([re]) => re).join("|");
+    const reExt = new RegExp(`((?:(?:${prefExt})\\s+(?:no|nos|na|nas|em)\\s+)*(?:${baseExt}))\\s*(?:n[º°o.]*\\s*)?(\\d{1,3}(?:\\.\\d{3})+|\\d{4,7})(?:\\s*\\/\\s*([A-Z]{2}))?`, "gi");
+    while ((m = reExt.exec(txt))) {
+      const nd = digitos(m[2]); if (nd.length < 4 || jaVistos.has(m.index) || [...jaVistos].some((i) => i > m.index && i < m.index + m[0].length)) continue;
+      const cl = sigla(m[1].replace(/\s+/g, " ")).replace(/\s+(No|Nos|Na|Nas|Em)\s+/g, (x) => x.toLowerCase());
+      if (!/^[A-Z]/.test(classeBase(cl))) continue;
+      ocorr(citProc, `${classeBase(cl).toLowerCase()}-${nd}`, { cl, n: nd, uf: (m[3] || "").toUpperCase() }, m.index, m[0].length);
+    }
     // Relator, órgão e datas citados: no trecho entre a citação e a próxima (até 320 caracteres).
     const inicios = [...citProc.values()].flatMap((c) => c.oc.map((o) => o.i)).sort((a, b) => a - b);
     for (const c of citProc.values()) {
@@ -6731,6 +6816,7 @@
         </div>
       </div>
       <div class="card card-pad texto-serif" id="sb-sobre" role="tabpanel" style="max-width:820px;margin-top:14px"${abaS === "sobre" ? "" : " hidden"}>
+      <div class="sobre-situacao"><p>${esc($("#rod-fonte")?.textContent || "")}</p><p>${$("#rod-atualizado")?.innerHTML || ""}</p></div>
       <p>O Radar STJ organiza a jurisprudência do Superior Tribunal de Justiça a partir do <a href="https://dadosabertos.web.stj.jus.br/" target="_blank" rel="noopener">Portal de Dados Abertos do STJ</a>. Uma rotina automática consulta o portal todos os dias, às 7h (horário de Brasília), e publica o que houver de novo.</p>
       <h3 style="font-family:var(--ui)">Fontes</h3>
       <ul>
