@@ -447,7 +447,7 @@
 
   // Botão da conta no alto da página (computador e celular): e-mail, situação da sincronização, trocar senha e sair.
   function montarConta() {
-    const alvo = () => document.querySelector("#topo .topo-in");
+    const alvo = () => document.querySelector("#capa-acoes") || document.querySelector("#topo .topo-in");
     const pronto = () => {
       const topo = alvo();
       if (!topo || document.getElementById("conta-bt")) return;

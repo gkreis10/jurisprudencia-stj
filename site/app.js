@@ -318,7 +318,7 @@
   }
   function seloRep(r) {
     const x = relRepetitivo(r); if (!x) return "";
-    const nome = `${x.tp} ${fmtNumProc(x.n)}`;
+    const nome = `${x.tp || "Tema"} ${fmtNumProc(x.n)}`;
     return x.k === "firmou"
       ? `<button type="button" class="selo ok selo-link" data-abrir-precedente="${esc(x.tp)}|${x.n}" title="Acórdão do julgamento que firmou a tese do ${esc(nome)}. Toque para ver a tese.">Firmou a tese · ${esc(nome)}</button>`
       : `<button type="button" class="selo pri selo-link" data-abrir-precedente="${esc(x.tp)}|${x.n}" title="O processo consta da lista oficial de processos vinculados ao ${esc(nome)}${x.mais ? ` (e a mais ${x.mais} precedente${x.mais > 1 ? "s" : ""})` : ""}. Toque para abrir.">Processo vinculado · ${esc(nome)}</button>`;
@@ -813,6 +813,8 @@
   const temas = () => carregar("temas", async (t) => {
     const hist = await getJSON("data/historico_temas.json").catch(() => []);
     for (const x of t) {
+      // Temas recém-afetados às vezes chegam sem o tipo; na base do STJ, o padrão é "Tema".
+      if (!x.tp) x.tp = "Tema";
       // A base do STJ perde algumas quebras de linha ("desde que:(a)", "Seção).Vide"): devolve o espaço.
       for (const k of ["q", "tese", "anot", "info", "delim", "ant", "leg"]) if (x[k]) x[k] = espacarColados(x[k]);
       x._n = norm([x.tp, x.n, x.q, x.tese, x.ass, x.anot, x.info, x.delim, x.leg, x.sum, x.org, x.sit].join(" "));
@@ -2107,14 +2109,15 @@
     const contA = {}; vis.forEach((x) => { if (!lidos()[x.k]) x.ar.forEach((a) => (contA[a] = (contA[a] || 0) + 1)); });
     const top = Object.entries(contA).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const at = D.man?.atualizadoEm ? new Date(D.man.atualizadoEm) : null;
+    const jul = por(["julgado", "informativo", "sinfo"]), rep = naoLidos - jul;
+    const resumo = [rep ? `${fmtInt(rep)} em ${comSTJ() && comSTF() ? "precedentes e súmulas" : comSTF() ? "repercussão geral e súmulas" : "repetitivos"}` : "", jul ? `${fmtInt(jul)} ${comSTF() && !comSTJ() ? "julgados de destaque" : "teses de julgados"}` : ""].filter(Boolean).join(" · ");
     return `<article class="reel reel-capa" data-i="-1"><div class="reel-in">
-      <p class="reel-kicker">${esc(fmtDiaL(hojeISO()))}${at ? ` · base atualizada às ${at.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}</p>
-      <h2 class="capa-tit">${saudacao()}. ${!naoLidos ? "Você está em dia." : (() => { const jul = por(["julgado", "informativo", "sinfo"]), rep = naoLidos - jul;
-        const partes = [rep ? `<b>${fmtInt(rep)}</b> movimento${rep > 1 ? "s" : ""} em ${comSTJ() && comSTF() ? "precedentes e súmulas" : comSTF() ? "repercussão geral e súmulas" : "repetitivos"}` : "", jul ? `<b>${fmtInt(jul)}</b> ${comSTF() && !comSTJ() ? "julgado" : "tese"}${jul > 1 ? "s" : ""} ${comSTF() && !comSTJ() ? "de destaque" : "de julgados"} para ler` : ""].filter(Boolean);
-        return `${nFiltros(f) ? "Nos filtros escolhidos: " : "Há "}${partes.join(" e ")}.`; })()}</h2>
+      <p class="capa-data">${esc(fmtDiaL(hojeISO()))}${at ? ` · base das ${at.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}${nFiltros(f) ? " · com filtros" : ""}</p>
+      <h2 class="capa-tit">${naoLidos ? `${fmtInt(naoLidos)} para ler` : "Nada novo para ler"}</h2>
+      ${naoLidos && resumo ? `<p class="capa-resumo">${resumo}</p>` : ""}
       ${blocos.length ? `<div class="capa-grade">${blocos.map((b) => `<button type="button" class="capa-bloco ${b.cls}" data-capa-tp="${b.tps.join(",")}"><b>${fmtInt(b.n)}</b><span>${b.rot}</span></button>`).join("")}</div>` : ""}
-      ${top.length ? `<p class="reel-rot" style="margin-top:22px">Em alta nas matérias</p><div class="capa-areas">${top.map(([a, n]) => `<button type="button" class="chip area" style="--h:${AREA_COR[a] ?? 222}" data-capa-ar="${a}"><i></i>${esc(AREAS[a] || a)} <span class="n">${n}</span></button>`).join("")}</div>` : ""}
-      <p class="capa-dica">${naoLidos ? `Role para começar ${ico("seta")}` : "Desative “Só não lidos” para rever o que já passou."}</p>
+      ${top.length ? `<p class="capa-rot">Matérias com mais novidades</p><div class="capa-areas">${top.map(([a, n]) => `<button type="button" class="chip area" style="--h:${AREA_COR[a] ?? 222}" data-capa-ar="${a}">${esc(AREAS[a] || a)} <span class="n">${n}</span></button>`).join("")}</div>` : ""}
+      <p class="capa-dica">${naoLidos ? "Desça para ler, uma de cada vez." : "Desative “Só não lidos” para rever o que já passou."}</p>
     </div></article>`;
   }
 
@@ -3010,7 +3013,7 @@
   const VIEWS = [
     { id: "painel", tit: "Visão geral", sobre: "Painel diário", ico: "painel", fn: vPainel, stf: { sobre: "Painel do STF" } },
     { id: "atualize", g: "Acompanhar", tit: "Atualize-se", sobre: "Leitura do dia", ico: "raio", fn: vAtualize, cont2: true, stf: { sobre: "Leitura do dia no STF" }, ambos: { sobre: "Leitura do dia no STJ e no STF" } },
-    { id: "semana", g: "Acompanhar", tit: "Resumo da semana", sobre: "O que mudou em 7 dias", ico: "semana", fn: vSemana, stf: { sobre: "O que mudou em 7 dias no STF" }, ambos: { sobre: "O que mudou em 7 dias no STJ e no STF" } },
+    { id: "semana", g: "Acompanhar", tit: "Resumo da semana", menu: "Semana", sobre: "O que mudou em 7 dias", ico: "semana", fn: vSemana, stf: { sobre: "O que mudou em 7 dias no STF" }, ambos: { sobre: "O que mudou em 7 dias no STJ e no STF" } },
     { id: "destaques", g: "Acompanhar", tit: "Destaques", sobre: "Informativo do STJ e seleção automática", ico: "destaques", fn: vDestaques, trib: "stj" },
     { id: "infostf", g: "Acompanhar", tit: "Informativo do STF", sobre: "Julgamentos de destaque do Supremo", ico: "destaques", fn: vInfoSTF, trib: "stf", dados: () => !D.man || !!D.man.stf?.informativos },
     { id: "radar", g: "Acompanhar", tit: "Meu radar", sobre: "Seus interesses", ico: "radar", fn: vRadar, cont: true },
@@ -3025,7 +3028,7 @@
     { id: "verificar", g: "Ferramentas", tit: "Verificar petição", sobre: "Conferência de citações", ico: "verificar", fn: vVerificar },
     { id: "composicao", g: "Informações", tit: "Composição", sobre: "Ministros, Seções e Turmas", ico: "composicao", fn: vComposicao,
       stf: { sobre: "Ministros, Plenário e Turmas" }, ambos: { sobre: "Ministros do STJ e do STF" } },
-    { id: "sobre", g: "Informações", tit: "Sobre o Radar STJ", menu: "Sobre e novidades", sobre: "Fontes, método e novidades", ico: "sobre", fn: vSobre, stf: { tit: "Sobre o Radar" }, ambos: { tit: "Sobre o Radar" } },
+    { id: "sobre", g: "Informações", tit: "Sobre o Radar STJ", menu: "Sobre", sobre: "Fontes, método e novidades", ico: "sobre", fn: vSobre, stf: { tit: "Sobre o Radar" }, ambos: { tit: "Sobre o Radar" } },
   ];
   // Atalho externo no modo STF: a pesquisa de acórdãos do STF fica no site do próprio Tribunal.
   const LINKS_EXT = [{ g: "Pesquisar", depois: "repetitivos", href: URL_STF.pesquisa, menu: "Acórdãos no site do STF", ico: "pesquisa", quando: () => trib() === "stf" },
@@ -3035,16 +3038,22 @@
   let navLigado = false, maisNav = () => {};
   function montarNav() {
     // Grupos recolhíveis (abertos por padrão); a escolha fica guardada neste navegador.
-    const link = (v0) => { const v = vdef(v0); return `<a href="#${v.id}" data-v="${v.id}">${ico(v.ico)}<span>${v.menu || v.tit}</span>${v.cont ? '<span class="cont cont-radar" hidden></span>' : ""}${v.cont2 ? '<span class="cont cont-feed" hidden></span>' : ""}${v.cont3 ? '<span class="cont-n cont-salvos" hidden></span>' : ""}</a>`; };
-    const ext = (x) => `<a href="${esc(x.href)}" target="_blank" rel="noopener" class="menu-ext">${ico(x.ico)}<span>${esc(x.menu)}</span>${ico("externo", "ext")}</a>`;
+    const link = (v0) => { const v = vdef(v0); return `<a href="#${v.id}" data-v="${v.id}"><span>${v.menu || v.tit}</span>${v.cont ? '<span class="cont cont-radar" hidden></span>' : ""}${v.cont2 ? '<span class="cont cont-feed" hidden></span>' : ""}${v.cont3 ? '<span class="cont-n cont-salvos" hidden></span>' : ""}</a>`; };
+    const ext = (x) => `<a href="${esc(x.href)}" target="_blank" rel="noopener" class="menu-ext"><span>${esc(x.menu)}</span>${ico("externo", "ext")}</a>`;
     const vis = VIEWS.filter(disponivel);
     const itensGrupo = (g) => vis.filter((v) => v.g === g).map((v) => link(v) + LINKS_EXT.filter((x) => x.g === g && x.depois === v.id && x.quando()).map(ext).join("")).join("");
-    const fechados = new Set(P.menuFechado || []);
-    const grupos = [...new Set(vis.map((v) => v.g).filter(Boolean))];
+    // Abas de divisória no alto: os grupos ficam sempre abertos, separados por um fio.
+    if (P.menuFechado?.length) { P.menuFechado = []; salvarP(); }
+    // Ferramentas e Informações (Verificar petição, Composição, Sobre) ficam na linha de cima, como remissões;
+    // as abas guardam só o que se lê e pesquisa todo dia.
+    const NO_ALTO = ["Ferramentas", "Informações"];
+    const util = document.querySelector("#capa-util");
+    if (util) util.innerHTML = vis.filter((v) => NO_ALTO.includes(v.g)).map(link).join("");
+    const grupos = [...new Set(vis.map((v) => v.g).filter(Boolean))].filter((g) => !util || !NO_ALTO.includes(g));
     $("#menu").innerHTML = vis.filter((v) => !v.g).map(link).join("") + grupos.map((g, i) => `
-      <div class="menu-bloco${fechados.has(g) ? " fechado" : ""}" data-grupo="${g}">
-        <button type="button" class="menu-grupo" aria-expanded="${!fechados.has(g)}" aria-controls="mg-${i}"><span>${g}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-        <div class="menu-itens" id="mg-${i}"${fechados.has(g) ? " hidden" : ""}>${itensGrupo(g)}</div>
+      <div class="menu-bloco" data-grupo="${g}" role="group" aria-label="${g}">
+        <span class="menu-grupo" aria-hidden="true"></span>
+        <div class="menu-itens" id="mg-${i}">${itensGrupo(g)}</div>
       </div>`).join("");
     if (!navLigado) {
       navLigado = true;
@@ -3220,23 +3229,22 @@
     const configurado = P.termos.length + P.procs.length > 0; let radarSTF = null;
     const abaIni = abas.some((a) => a[0] === P.painelAbaSTF) ? P.painelAbaSTF : "mov";
     main.innerHTML = `
-      <section class="hero">
-        <p class="sobretitulo">${fmtDiaL(hoje)}</p>
-        <h2>O que mudou no STF?</h2>
-        <a class="btn-feed" href="#atualize" id="pn-feed">${ico("raio")}<span><b>Novidades para ler</b><small>Leitura rápida, uma tese por vez</small></span>${ico("seta")}</a>
-        <form class="hero-busca" id="hero-f" role="search">
+      <section class="rosto">
+        <p class="rosto-data">${fmtDiaL(hoje)}</p>
+        <a class="rosto-feed" href="#atualize" id="pn-feed"><b>Novidades para ler</b><small>Leitura rápida, uma tese por vez</small></a>
+        <form class="hero-busca rosto-busca" id="hero-f" role="search">
           <input id="hero-q" type="search" placeholder="Assunto ou “tema 69”" aria-label="Pesquisar temas de repercussão geral por assunto ou número do tema">
-          <button class="btn btn-pri" type="submit" aria-label="Pesquisar">${ico("pesquisa")}<span class="so-largo">Pesquisar</span></button>
+          <button class="btn btn-pri" type="submit">Pesquisar</button>
         </form>
       </section>
       ${avisoColetaSTF()}
-      ${carrosselHTML(slides)}
       <div class="stats">
         <button type="button" class="stat" data-pn="mov"><span class="stat-ico ico-verde">${ico("repetitivos")}</span><span><b>${fmtInt(ev90.filter((e) => e.d >= somaDias(hoje, -30)).length)}</b><span>movimentações em repercussão geral (30 dias)</span></span></button>
         <button type="button" class="stat" data-pn="pend"><span class="stat-ico ico-lar">${ico("pautas")}</span><span><b>${fmtInt(pend.length)}</b><span>temas com mérito pendente</span></span></button>
         <a class="stat" href="#repetitivos?sit=julgado&s=julg"><span class="stat-ico ico-azul">${ico("destaques")}</span><span><b>${fmtInt(teses12.length)}</b><span>teses fixadas em 12 meses</span></span></a>
         <a class="stat" href="#composicao"><span class="stat-ico ico-verm">${ico("composicao")}</span><span><b>${cp ? fmtInt(cp.ministros.length) : "—"}</b><span>${cp ? `ministros${pres ? ` · Presidência: ${esc(pres.curto)}` : ""}` : "composição indisponível"}</span></span></a>
       </div>
+      ${carrosselHTML(slides)}
       <section class="secao painel-abas">
         <div class="secao-cab"><div class="segmentos" role="tablist" id="pn-abas">${abas.map(([k, r]) => `<button type="button" role="tab" data-pn="${k}" aria-selected="${k === abaIni}">${r}</button>`).join("")}</div>
           <a class="link-acao" id="pn-ver" href="#repetitivos?s=mov">Ver todos ${ico("seta")}</a></div>
@@ -3313,17 +3321,15 @@
     slidesJ = intercalar(notsJ, notsF, slidesJ);
     slidesJ = aplicarFundos(slidesJ.slice(0, 8), await fundosP);
     main.innerHTML = `
-      <section class="hero">
-        <p class="sobretitulo">${fmtDiaL(hoje)}</p>
-        <h2>O que mudou no STJ?</h2>
-        <a class="btn-feed" href="#atualize" id="pn-feed">${ico("raio")}<span><b>Novidades para ler</b><small>Leitura rápida, uma tese por vez</small></span>${ico("seta")}</a>
-        <form class="hero-busca" id="hero-f" role="search">
+      <section class="rosto">
+        <p class="rosto-data">${fmtDiaL(hoje)}</p>
+        <a class="rosto-feed" href="#atualize" id="pn-feed"><b>Novidades para ler</b><small>Leitura rápida, uma tese por vez</small></a>
+        <form class="hero-busca rosto-busca" id="hero-f" role="search">
           <input id="hero-q" type="search" placeholder="Assunto ou “tema 1234”" aria-label="Pesquisar por assunto, número de tema ou número do processo">
-          <button class="btn btn-pri" type="submit" aria-label="Pesquisar">${ico("pesquisa")}<span class="so-largo">Pesquisar</span></button>
+          <button class="btn btn-pri" type="submit">Pesquisar</button>
         </form>
       </section>
       ${avisoColetaSTF()}
-      ${carrosselHTML(slidesJ)}
       <div class="stats">
         <button type="button" class="stat" data-pn="rep">
           <span class="stat-ico ico-verde">${ico("repetitivos")}</span><span><b>${fmtInt(ev7.length)}</b><span>movimentações em repetitivos (7 dias)</span></span></button>
@@ -3334,6 +3340,7 @@
         <button type="button" class="stat" data-pn="rad">
           <span class="stat-ico ico-lar">${ico("radar")}</span><span><b id="pn-rad-n">${configurado ? "…" : "—"}</b><span>${configurado ? "novidades no seu radar" : "configure o seu radar"}</span></span></button>
       </div>
+      ${carrosselHTML(slidesJ)}
       <section class="secao painel-abas">
         <div class="secao-cab"><div class="segmentos" role="tablist" id="pn-abas">${abas.map(([k, l, n]) => `<button type="button" role="tab" data-pn="${k}" aria-selected="${k === abaIni}">${l}${k === "rad" && n ? ` <span class="n">${n > 99 ? "99+" : n}</span>` : ""}</button>`).join("")}</div>
           <a class="link-acao" id="pn-ver" href="#repetitivos?s=mov">Ver todos ${ico("seta")}</a></div>
@@ -5540,15 +5547,23 @@
         ${n > 1 ? '<span class="car-prog" aria-hidden="true"><i></i></span>' : ""}
       </a>`;
   }
+  // Em destaque: as quatro primeiras novidades em folhas, sem fotos nem troca automática.
   function carrosselHTML(sls) {
     if (!sls.length) return "";
-    return `<section class="car" aria-roledescription="carrossel" aria-label="Destaques" id="car">
-      <div class="car-trilho" tabindex="-1">${sls.map((sl, i) => slideCar(sl, i, sls.length)).join("")}</div>
-      ${sls.length > 1 ? `<div class="car-ctl">
-        <button type="button" class="car-btn car-ant" aria-label="Destaque anterior">${ico("seta")}</button>
-        <div class="car-pts" role="tablist">${sls.map((sl, i) => `<button type="button" role="tab" aria-label="Destaque ${i + 1}" aria-selected="${!i}" data-car="${i}"></button>`).join("")}</div>
-        <button type="button" class="car-btn car-prox" aria-label="Próximo destaque">${ico("seta")}</button>
-      </div>` : ""}
+    const folha = (sl) => {
+      const partes = String(sl.kick || "").split(" · ").map((x) => x.trim()).filter(Boolean);
+      const tipo = partes.shift() || "";
+      const cls = /notícia/i.test(tipo) ? "" : /pauta|julgamento/i.test(tipo) ? "alta" : /julgado|fixada|publicada|firmad/i.test(tipo) ? "ok" : "acomp";
+      const alvo = sl.ext ? ` target="_blank" rel="noopener"` : "";
+      return `<li class="dest-folha">
+        <p class="dest-meta"><span class="selo ${cls}">${esc(tipo)}</span><span>${esc([sl.trib, ...partes].filter(Boolean).join(" · "))}</span></p>
+        <a class="dest-tit" href="${esc(sl.href || "#")}"${alvo} ${sl.data || ""}>${esc(sl.tit)}</a>
+        ${sl.txt ? `<p class="dest-txt">${esc(sl.txt)}</p>` : ""}
+      </li>`;
+    };
+    return `<section class="dest-em" aria-label="Em destaque" id="car">
+      <h2 class="dest-cab">Em destaque</h2>
+      <ol class="dest-lista">${sls.slice(0, 4).map(folha).join("")}</ol>
     </section>`;
   }
   // A troca automática segue a barra de tempo de cada destaque (fim da animação = próximo destaque);
@@ -6429,6 +6444,9 @@
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
   const VERSAO = "2026.10.02";
   const NOVIDADES = [
+    ["2026-12-16", [
+      "Novo visual, mais sóbrio: fundo branco, letra de livro nos títulos e ementas, situações marcadas como carimbos, menu em abas no alto da página e sem a barra lateral. Verificar petição, Composição e Sobre ficam na linha de cima. Nenhuma função foi retirada.",
+    ]],
     ["2026-10-19", [
       "Usuário individual: cada pessoa entra com o próprio e-mail e senha (na primeira vez, cria a conta na própria tela de entrada, em “Criar conta”), e o Meu radar, os salvos, as pastas e as anotações passam a ficar guardados na conta, disponíveis em qualquer computador ou celular. Na primeira entrada em cada navegador, o que já estava salvo nele é levado para a conta. O botão com a inicial, no alto da página, mostra a conta e permite trocar a senha ou sair.",
     ]],
@@ -6700,7 +6718,8 @@
     const ultMesAcervo = [...(D.man.meses || [])].map((x) => x.m).sort().pop();
     const ultDjen = D.man.radar?.dias?.[D.man.radar.dias.length - 1];
     const cobertura = [ultMesAcervo ? `acórdãos até ${fmtMes(ultMesAcervo)}` : "", ultDjen ? `DJEN até ${ultDjen.slice(8, 10)}/${ultDjen.slice(5, 7)}` : ""].filter(Boolean).join(" · ");
-    $("#lat-atualizado").innerHTML = `Verificado em ${esc(q)}${cobertura ? `<span class="lat-cob" title="Acórdãos: último arquivo mensal publicado pelo STJ. DJEN: publicações mais recentes lidas. Os mais recentes aparecem também na Pesquisa, sem a ementa completa.">${esc(cobertura[0].toUpperCase() + cobertura.slice(1))}</span>` : ""}${defas.length ? `<a class="lat-defas" href="#sobre?s=fontes" title="${esc(defas.map((x) => x.nome).join(", "))}">${defas.length} fonte${defas.length > 1 ? "s" : ""} com atraso</a>` : `<a class="lat-fontes" href="#sobre?s=fontes">ver cada fonte</a>`}`;
+    // No alto, só a data da base e, havendo, o aviso de fontes com atraso (o detalhe fica em Sobre).
+    $("#lat-atualizado").innerHTML = `<span title="${esc(cobertura ? cobertura[0].toUpperCase() + cobertura.slice(1) : "")}">Base de ${esc(q)}</span>${defas.length ? ` · <a class="lat-defas" href="#sobre?s=fontes">${defas.length} fonte${defas.length > 1 ? "s" : ""} com atraso</a>` : ""}`;
     // No celular a barra lateral não aparece: a situação da base vai também para o rodapé.
     $("#rod-atualizado").innerHTML = `Versão ${VERSAO} (<a href="#sobre?s=novidades">novidades</a>) · Base verificada em ${esc(q)}${cobertura ? ` (${esc(cobertura)})` : ""} · ${defas.length ? `<a class="defas" href="#sobre?s=fontes">${defas.length} fonte${defas.length > 1 ? "s" : ""} com atraso</a>` : `<a href="#sobre?s=fontes">situação de cada fonte</a>`}.`;
     window.addEventListener("hashchange", rotear);
