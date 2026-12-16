@@ -61,7 +61,7 @@ if (man.monocraticas?.v) {
   else if (maior > 1.5e6) falha(`fragmento das monocráticas com ${Math.round(maior / 1e3)} KB compactados (limite 1.500 KB)`);
   else ok(`monocráticas: ${man.monocraticas.n} decisões, maior fragmento ${Math.round(maior / 1e3)} KB`);
 }
-for (const v of ["pdf.min.js", "pdf.worker.min.js", "mammoth.browser.min.js", "source-sans-3-latin-wght-normal.woff2", "source-serif-4-latin-opsz-normal.woff2"]) if (tam(`vendor/${v}`) <= 0) falha(`vendor/${v} ausente`);
+for (const v of ["pdf.min.js", "pdf.worker.min.js", "mammoth.browser.min.js", "inter-latin-wght-normal.woff2", "source-serif-4-latin-opsz-normal.woff2"]) if (tam(`vendor/${v}`) <= 0) falha(`vendor/${v} ausente`);
 if (!/Content-Security-Policy/.test(readFileSync(join(RAIZ, "index.html"), "utf8"))) falha("index.html sem política de segurança de conteúdo");
 
 // ---------------------------------------------------------------- 2. navegador
@@ -151,9 +151,9 @@ try {
   await page.fill("#vf-txt", `Conforme o Tema ${tm.n} do STJ e a Súmula 7/STJ, e ainda o ${cb} ${r0.n}/SP. Texto de teste suficiente para a verificação automática.`);
   await page.click("#vf-ok"); await page.waitForSelector("#vf-copiar", { timeout: 60000 });
   const t = await page.$eval("#vf-res", (e) => e.innerText);
-  if (!new RegExp(`Tema ${tm.n}\\b`, "i").test(t)) falha(`verificar: Tema ${tm.n} não identificado`);
-  if (!/Súmula 7\/STJ/i.test(t)) falha("verificar: Súmula 7/STJ não identificada");
-  if (r0.n && !/Encontrado/i.test(t)) falha(`verificar: ${cb} ${r0.n} não encontrado`);
+  if (!new RegExp(`Tema ${tm.n}\\b`).test(t)) falha(`verificar: Tema ${tm.n} não identificado`);
+  if (!/Súmula 7\/STJ/.test(t)) falha("verificar: Súmula 7/STJ não identificada");
+  if (r0.n && !/Encontrado/.test(t)) falha(`verificar: ${cb} ${r0.n} não encontrado`);
   if (!falhas.some((f) => f.startsWith("verificar"))) ok("verificar petição");
 } catch (e) { falha(`verificar: ${e.message.split("\n")[0]}`); }
 for (const e of [...new Set(errosPag)]) falha(`pesquisa/verificar: ${e}`);
@@ -214,8 +214,8 @@ else {
     await page.fill("#vf-txt", `Conforme o Tema ${rgT.n} da repercussão geral e a Súmula Vinculante ${sv?.n || 13}, além do Tema 1 do STJ. Texto de teste suficiente para a verificação automática.`);
     await page.click("#vf-ok"); await page.waitForSelector("#vf-copiar", { timeout: 60000 });
     const tv = await page.$eval("#vf-res", (e) => e.innerText);
-    if (!new RegExp(`Tema ${rgT.n}/STF`, "i").test(tv)) falha(`verificar (STF): Tema ${rgT.n}/STF não conferido`);
-    else if (sv && !new RegExp(`Súmula Vinculante ${sv.n}/STF`, "i").test(tv)) falha(`verificar (STF): Súmula Vinculante ${sv.n} não conferida`);
+    if (!new RegExp(`Tema ${rgT.n}/STF`).test(tv)) falha(`verificar (STF): Tema ${rgT.n}/STF não conferido`);
+    else if (sv && !new RegExp(`Súmula Vinculante ${sv.n}/STF`).test(tv)) falha(`verificar (STF): Súmula Vinculante ${sv.n} não conferida`);
     else ok("verificar petição com citações do STF");
     await page.goto(BASE + "#composicao?t=stf"); await esperarTela();
     if (!(await page.$("#view [data-min]"))) falha("composição do STF sem ministros"); else ok("composição do STF");
@@ -231,10 +231,16 @@ else {
       const ng = await page.$$eval("#view .cp-gab", (l) => l.length);
       if (ng < cp.ministros.filter((m) => m.gabinete).length) falha(`contatos do STF: ${ng} cartões`); else ok(`contatos do STF: ${ng} cartões`);
     }
-    // "Em destaque" da Visão geral no modo STF.
+    // Carrossel da Visão geral no modo STF.
     await page.goto(BASE + "#painel"); await esperarTela();
-    const nDest = await page.$$eval("#car .dest-folha", (l) => l.filter((e) => e.querySelector(".dest-tit")).length).catch(() => 0);
-    if (!nDest) avisos.push("Visão geral (STF): sem itens em destaque"); else ok(`Visão geral (STF): ${nDest} itens em destaque`);
+    const nCar = await page.$$eval("#car .car-sl", (l) => l.length).catch(() => 0);
+    if (!nCar) avisos.push("Visão geral (STF): carrossel sem destaques"); else ok(`Visão geral (STF): carrossel com ${nCar} destaques`);
+    if (nCar) {
+      const ci = await page.$$eval("#car .car-sl", (l) => ({ n: l.length, img: l.filter((e) => e.querySelector(".car-img")).length, prog: l.filter((e) => e.querySelector(".car-prog")).length, atual: l.findIndex((e) => e.classList.contains("atual")) }));
+      if (tam("data/carrossel-fundos.json") > 2 && ci.img < ci.n) falha(`carrossel: ${ci.n - ci.img} destaque(s) sem imagem`);
+      else if (ci.n > 1 && (ci.prog < ci.n || ci.atual !== 0)) falha("carrossel: barra de tempo ausente");
+      else ok(`carrossel: ${ci.img} de ${ci.n} destaques com imagem, barra de tempo ativa`);
+    }
     // Pauta do STF (opcional até a primeira coleta com pauta).
     if (tam("data/stf-pauta.json") > 0) {
       await page.goto(BASE + "#pautastf"); await esperarTela();

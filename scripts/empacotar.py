@@ -31,11 +31,10 @@ VENDOR = [
         "package/build/pdf.worker.min.js": ("pdf.worker.min.js", "SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2"),
         "package/LICENSE": ("LICENSE-pdfjs.txt", None),
     }),
-    # Fontes do site (Source Sans 3 e Source Serif 4, licença SIL OFL), servidas sem depender do Google Fonts.
-    ("https://registry.npmjs.org/@fontsource-variable/source-sans-3/-/source-sans-3-5.3.2.tgz", {
-        "package/files/source-sans-3-latin-wght-normal.woff2": ("source-sans-3-latin-wght-normal.woff2", "oSdQfecwCUJ4p5xbT6BKEzBGwcVpEf9a7W2r31zm0wU0IXcWzTzXkEcWZEsvgf3+"),
-        "package/files/source-sans-3-latin-wght-italic.woff2": ("source-sans-3-latin-wght-italic.woff2", "JX0msUtuybfkaZ0+F8eVynsUDQPsrLNiYWYGJUGr3a7eTJTgCZsDdme/cgGcTJbM"),
-        "package/LICENSE": ("LICENSE-source-sans-3.txt", None),
+    # Fontes do site (Inter e Source Serif 4, licença SIL OFL), servidas sem depender do Google Fonts.
+    ("https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.0.tgz", {
+        "package/files/inter-latin-wght-normal.woff2": ("inter-latin-wght-normal.woff2", "l0ql7Q1zqvX5klAVRwYjcMVCkCxg5dMTdghsIlC3pYkX6wwEHerh2bP/4yAao3Im"),
+        "package/LICENSE": ("LICENSE-inter.txt", None),
     }),
     ("https://registry.npmjs.org/@fontsource-variable/source-serif-4/-/source-serif-4-5.3.0.tgz", {
         "package/files/source-serif-4-latin-opsz-normal.woff2": ("source-serif-4-latin-opsz-normal.woff2", "evn7x+azr6PYq3DOgeObuTOkVKceROkR3IcrDIFMJS5hIy3mOsEj1SfRA80PvQ+7"),
