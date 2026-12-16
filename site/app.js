@@ -84,6 +84,13 @@
     link: "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />",
     filtro: "<polygon points=\"22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3\" />",
   };
+  // Contador do menu: troca o número e, se ele mudou depois da primeira exibição, dá um leve pulso.
+  function mudarContador(el, n) {
+    const txt = n > 99 ? "99+" : String(n || "");
+    const antes = el.textContent;
+    el.textContent = txt; el.hidden = !n;
+    if (antes && antes !== txt && n) { el.classList.remove("mudou"); void el.offsetWidth; el.classList.add("mudou"); }
+  }
   const ico = (k, cls = "") => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${cls}">${I[k] || ""}</svg>`;
 
   // ============================================================ armazenamento
@@ -319,7 +326,7 @@
   }
   function seloRep(r) {
     const x = relRepetitivo(r); if (!x) return "";
-    const nome = `${x.tp} ${fmtNumProc(x.n)}`;
+    const nome = `${x.tp || "Tema"} ${fmtNumProc(x.n)}`;
     return x.k === "firmou"
       ? `<button type="button" class="selo ok selo-link" data-abrir-precedente="${esc(x.tp)}|${x.n}" title="Acórdão do julgamento que firmou a tese do ${esc(nome)}. Toque para ver a tese.">Firmou a tese · ${esc(nome)}</button>`
       : `<button type="button" class="selo pri selo-link" data-abrir-precedente="${esc(x.tp)}|${x.n}" title="O processo consta da lista oficial de processos vinculados ao ${esc(nome)}${x.mais ? ` (e a mais ${x.mais} precedente${x.mais > 1 ? "s" : ""})` : ""}. Toque para abrir.">Processo vinculado · ${esc(nome)}</button>`;
@@ -686,7 +693,9 @@
     return `<p class="refs">Cita ${[...r.sum.map((n) => `<button type="button" data-ref="s:${n}">Súmula ${n}</button>`), ...r.tem.map((n) => `<button type="button" data-ref="t:${n}">Tema ${fmtNumProc(n)}</button>`)].join("")}</p>`; };
   const reTema = (n) => new RegExp(`(tema|controversia|iac)[^0-9]{0,30}(n[.ºo°]*\\s*)?${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\\.?")}(?![0-9])`, "i");
   function destacar(htmlEsc, termos) {
-    const t = (termos || []).filter((x) => (x.t === "termo" ? x.v.replace("$", "").length >= 2 : true));
+    // Palavras de ligação ("de", "da", "e", "ou"...) soltas não são destacadas: só poluiriam o texto.
+    const LIGA = /^(de|da|do|das|dos|e|ou|a|o|as|os|em|no|na|nos|nas|para|por|com|ao|aos|um|uma)$/i;
+    const t = (termos || []).filter((x) => (x.t === "termo" ? x.v.replace("$", "").length >= 2 && !LIGA.test(x.v.replace("$", "")) : true));
     if (!t.length) return htmlEsc;
     const mapa = { a: "[aáàâãä]", e: "[eéèêë]", i: "[iíìîï]", o: "[oóòôõö]", u: "[uúùûü]", c: "[cç]", n: "[nñ]" };
     const pal = (w, ex) => {
@@ -883,6 +892,7 @@
   const procTemas = () => carregar("processos_temas", (l) => {
     const porTema = new Map(), porReg = new Map(), porNum = new Map();
     for (const x of l) {
+      if (!x.tp) x.tp = "Tema"; // vínculos de temas recém-afetados chegam sem o tipo
       const k = `${x.tp}-${x.n}`;
       if (!porTema.has(k)) porTema.set(k, []);
       porTema.get(k).push(x);
@@ -1063,7 +1073,7 @@
   }
   async function atualizarContadorFeed() {
     const n = await contarNaoLidos();
-    $$(".cont-feed").forEach((el) => { el.textContent = n > 99 ? "99+" : n; el.hidden = !n; });
+    $$(".cont-feed").forEach((el) => mudarContador(el, n));
     return n;
   }
   async function atualizarContadorRadar() {
@@ -1071,7 +1081,7 @@
       const l = await calcularRadar();
       D.radarNovos = l.filter((x) => x.novo).length;
     } catch { D.radarNovos = 0; }
-    $$(".cont-radar").forEach((el) => { el.textContent = D.radarNovos > 99 ? "99+" : D.radarNovos; el.hidden = !D.radarNovos; });
+    $$(".cont-radar").forEach((el) => mudarContador(el, D.radarNovos));
   }
 
   // ============================================================== cartões
@@ -1515,7 +1525,10 @@
     const rot = x.tp === "Tema" ? `Tema Repetitivo ${x.n}` : `${x.tp} n. ${x.n}`;
     return `(STJ, ${rot}${x.org ? `, ${x.org}` : ""}${lc ? `, rel. Min. ${nomeMin(titulo(lc.rel))}` : ""}${x.julg ? `, julgado em ${fmtDataCit(x.julg)}` : ""}${x.pub ? `, DJe de ${fmtDataCit(x.pub)}` : ""}.)`;
   };
+  // Temas já abertos (detalhes): ficam marcados como vistos nas listas de Repetitivos.
+  function marcarVisto(k) { const v = (P.vistos = P.vistos || {}); if (!v[k]) { v[k] = hojeISO(); salvarP(); } $$(`[data-tema="${CSS.escape(k)}"]`).forEach((li) => li.classList.add("visto")); }
   async function abrirTema(tp, n) {
+    marcarVisto(`${tp}|${n}`);
     if (tp === "RG") return abrirTemaRG(n);
     const [t, pt, pl] = await Promise.all([temas(), procTemas(), pautas()]);
     const x = t.idx.get(`${tp}-${n}`); if (!x) return toast("Tema não encontrado.");
@@ -1543,6 +1556,7 @@
         <button type="button" class="btn btn-claro btn-peq" id="g-radar">${ico("radar")} Acompanhar</button>
         ${x.tese ? `<button type="button" class="btn btn-claro btn-peq" id="g-cit">${ico("copiar")} Copiar tese e citação</button>` : ""}
         <button type="button" class="btn btn-claro btn-peq" id="g-socit">${ico("citar")} Copiar só a citação</button>
+        ${botaoComparar(tp, n)}
         <button type="button" class="btn btn-claro btn-peq btn-salvar" id="g-salvar" data-salvo-chave="t:${esc(tp)}-${esc(n)}" aria-pressed="${salvo}">${ico("salvar")} ${salvo ? "Salvo" : "Salvar"}</button>
       </div>
       <h3>Linha do tempo</h3>
@@ -1595,6 +1609,7 @@
         ${x.lc ? `<button type="button" class="btn btn-claro btn-peq" data-proc="STF|${esc(x.lc)}" title="O que o site tem sobre o leading case: pautas, Informativo e outros temas">Leading case: ${esc(x.lc)} ${ico("seta")}</button>` : ""}
         ${x.tese ? `<button type="button" class="btn btn-claro btn-peq" id="grg-copiar">${ico("copiar")} Copiar tese e citação</button>` : ""}
         <button type="button" class="btn btn-claro btn-peq" id="grg-socit">${ico("citar")} Copiar só a citação</button>
+        ${botaoComparar("RG", n)}
         <button type="button" class="btn btn-claro btn-peq btn-salvar" id="grg-salvar" data-salvo-chave="${chave}" aria-pressed="${salvo}">${ico("salvar")} ${salvo ? "Salvo" : "Salvar"}</button>
       </div>
       <h3>Linha do tempo</h3>
@@ -1719,7 +1734,7 @@
 
   function linhaTema(t, extra = "", termos = []) {
     const areas = seloMat(t.ar, t.sa, 2);
-    return `<li class="card item" data-tema="${esc(t.tp)}|${t.n}">
+    return `<li class="card item${P.vistos?.[`${t.tp}|${t.n}`] ? " visto" : ""}" data-tema="${esc(t.tp)}|${t.n}">
       <div class="item-cab">${seloTrib(t.trib || "stj")}<button type="button" class="item-tit item-abrir" data-abrir-tema>${esc(rotTema(t))}</button>${seloSit(t.sit)}${extra}
         <span class="meta"><span>${esc(t.tp === "RG" ? `Repercussão geral${t.lc ? " · " + t.lc : ""}` : t.org || "—")}</span>${t._mov ? `<span>Últ. mov. ${fmtData(t._mov)}</span>` : ""}</span></div>
       ${areas ? `<div class="item-sel">${areas}</div>` : ""}
@@ -3155,7 +3170,16 @@
   }
   let viewAtual = null;
   let jaRoteou = false;
+  // Rolagem e filtros de cada seção, lembrados durante a visita: ao voltar pelo menu, a lista
+  // reabre como estava.
+  const ROLAGEM = new Map(), ULTIMO_HASH = new Map();
+  let hashAnterior = location.hash;
   async function rotear() {
+    ROLAGEM.set(hashAnterior, window.scrollY);
+    if (/^#[a-z]+$/.test(location.hash) && ULTIMO_HASH.get(location.hash.slice(1)) && hashAnterior.slice(1).split("?")[0] !== location.hash.slice(1) && document.activeElement?.closest?.(".lateral, .barra-inf")) {
+      const alvo = ULTIMO_HASH.get(location.hash.slice(1)); if (alvo !== location.hash) { hashAnterior = alvo; location.replace(alvo); return; }
+    }
+    hashAnterior = location.hash;
     const ativo = document.activeElement;
     const veioDoMenu = !ativo || ativo === document.body || !!ativo.closest?.(".lateral, .barra-inf, #gaveta, .rodape");
     fecharGaveta(); fecharPopF();
@@ -3181,7 +3205,13 @@
       window.scrollTo({ top: 0 });
     }
     if (!mesma) main.onclick = main.onsubmit = main.oninput = main.onchange = null;
-    try { await def.fn(main, p, mesma); }
+    try {
+      await def.fn(main, p, mesma);
+      if (location.hash.includes("?")) ULTIMO_HASH.set(v, location.hash); else ULTIMO_HASH.delete(v);
+      desenharBuscas();
+      const y = ROLAGEM.get(location.hash);
+      if (!mesma && y > 0) requestAnimationFrame(() => setTimeout(() => window.scrollTo({ top: y }), 80));
+    }
     catch (e) {
       console.error(e);
       if (viewAtual !== v) return; // erro de uma tela que o usuário já deixou
@@ -3190,6 +3220,121 @@
   }
   const esqueleto = () => `<div class="lista">${Array.from({ length: 3 }, () => `<div class="card item"><div class="esq" style="height:14px;width:40%"></div><div class="esq" style="height:12px;width:90%;margin-top:14px"></div><div class="esq" style="height:12px;width:75%;margin-top:8px"></div></div>`).join("")}</div>`;
   const vazio = (icone, tit, txt, acao = "") => `<div class="card vazio"><div class="vazio-ico">${ico(icone)}</div><h3>${tit}</h3><p>${txt}</p>${acao}</div>`;
+
+  // ================================================================ COMPARAR TEMAS
+  // Até 3 temas (STJ ou STF) lado a lado: questão, tese, situação, órgão e datas.
+  const CMP = [];
+  function botaoComparar(tp, n) {
+    const k = `${tp}|${n}`, ja = CMP.includes(k), outros = CMP.filter((x) => x !== k).length;
+    return `<button type="button" class="btn btn-claro btn-peq" data-cmp="${esc(k)}">${ico("ordem")} ${ja ? (outros ? `Comparar (${CMP.length})` : "Na comparação") : outros ? `Comparar com ${outros === 1 ? "o tema escolhido" : `os ${outros} escolhidos`}` : "Comparar com outro tema"}</button>`;
+  }
+  async function abrirComparacao() {
+    const [t, rg] = await Promise.all([comSTJ() ? temas().catch(() => []) : [], comSTF() ? temasRG().catch(() => []) : []]);
+    const it = CMP.map((k) => { const [tp, n] = k.split("|"); return tp === "RG" ? rg.idx?.get(`RG-${n}`) : t.idx?.get(`${tp}-${n}`); }).filter(Boolean);
+    const rot = (x) => (x.tp === "RG" ? `Tema ${x.n}/STF` : `${x.tp} ${x.n}/STJ`);
+    const lin = (tit, f) => `<tr><th scope="row">${tit}</th>${it.map((x) => `<td>${f(x) || "<span class=\"nota\">-</span>"}</td>`).join("")}</tr>`;
+    abrirGaveta("Comparação", it.map(rot).join(" × "), `
+      <div class="cmp-rolagem"><table class="cmp">
+        <thead><tr><th></th>${it.map((x) => `<th scope="col"><button type="button" class="link-acao" data-tema-direto="${esc(x.tp)}|${x.n}">${esc(rot(x))}</button></th>`).join("")}</tr></thead>
+        <tbody>
+          ${lin("Situação", (x) => esc(x.sit || ""))}
+          ${lin("Órgão", (x) => esc(x.org || ""))}
+          ${lin("Questão", (x) => esc(x.q || x.t || ""))}
+          ${lin("Tese", (x) => esc(x.tese || x._teseAguarda || ""))}
+          ${lin("Afetação", (x) => (x.afet ? fmtData(x.afet) : ""))}
+          ${lin("Julgamento", (x) => (x.julg || x.dtese ? fmtData(x.julg || x.dtese) : ""))}
+        </tbody></table></div>
+      <div class="acoes" style="margin-top:14px"><button type="button" class="btn btn-fant btn-peq" id="cmp-limpar">${ico("x")} Limpar a comparação</button></div>`);
+    $$("[data-tema-direto]", $("#gaveta-corpo")).forEach((b) => b.addEventListener("click", () => { const [tp, n] = b.dataset.temaDireto.split("|"); abrirTema(tp, +n); }));
+    $("#cmp-limpar").addEventListener("click", () => { CMP.length = 0; fecharGaveta(); toast("Comparação limpa."); });
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cmp]"); if (!b) return;
+    const k = b.dataset.cmp;
+    if (!CMP.includes(k)) { if (CMP.length >= 3) CMP.shift(); CMP.push(k); }
+    if (CMP.length >= 2) abrirComparacao();
+    else { b.outerHTML = botaoComparar(...k.split("|")); toast("Tema escolhido. Abra outro tema e toque em “Comparar”."); }
+  });
+
+  // ================================================================ BUSCA RÁPIDA
+  // O campo "Pesquisar" do topo procura de uma vez em temas, súmulas e ministros e oferece levar
+  // o termo à pesquisa de acórdãos ou de precedentes.
+  function buscaRapida() {
+    abrirGaveta("Pesquisar", "Busca rápida", `
+      <form class="br-form" id="br-f" role="search"><input type="search" id="br-q" placeholder="Tema 1234, Súmula 7, ministro ou assunto" autocomplete="off" aria-label="O que procurar"></form>
+      <div id="br-res" class="br-res" aria-live="polite"><p class="nota">Digite um número de tema ou de súmula, o nome de um ministro ou um assunto.</p></div>`);
+    const q = $("#br-q"), res = $("#br-res");
+    setTimeout(() => q.focus(), 60);
+    let tk = 0, tm = null;
+    const linha = (attr, tit, sub) => `<li><button type="button" class="br-it" ${attr}><b>${tit}</b>${sub ? `<span>${sub}</span>` : ""}</button></li>`;
+    const grupo = (tit, l) => l.length ? `<h3>${tit}</h3><ul class="br-lista">${l.join("")}</ul>` : "";
+    async function procurar() {
+      const meu = ++tk, txt = q.value.trim(); if (!txt) { res.innerHTML = '<p class="nota">Digite um número de tema ou de súmula, o nome de um ministro ou um assunto.</p>'; return; }
+      const nq = norm(txt), num = +(/(\d{1,5})/.exec(txt.replace(/\./g, ""))?.[1] || 0), toks = nq.split(/\s+/).filter((w) => w.length > 2 && !/^(tema|sumula|stj|stf|de|da|do)$/.test(w));
+      const casa = (x) => toks.length && toks.every((w) => (x._n || "").includes(w));
+      const pedeSum = /sumula/.test(nq), pedeTema = /tema/.test(nq) || (!pedeSum && num);
+      const [t, rg, sm, smf, cp, cpf] = await Promise.all([
+        comSTJ() ? temas().catch(() => []) : [], comSTF() ? temasRG().catch(() => []) : [],
+        comSTJ() ? sumulas().catch(() => []) : [], comSTF() ? sumulasSTF().catch(() => []) : [],
+        comSTJ() ? composicao().catch(() => null) : null, comSTF() ? composicaoSTF().catch(() => null) : null]);
+      if (meu !== tk) return;
+      const temasL = [...t.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x)).slice(0, 6).map((x) => linha(`data-br-tema="${esc(x.tp)}|${x.n}"`, `${esc(x.tp)} ${x.n}/STJ`, esc(cortarTxt(x.tese || x.q, 130)))),
+        ...rg.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x)).slice(0, 4).map((x) => linha(`data-br-tema="RG|${x.n}"`, `Tema ${x.n}/STF`, esc(cortarTxt(x.tese || x.q || x.t, 130))))];
+      const smL = [...sm.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x)).slice(0, 5).map((x) => linha(`data-br-sum="${x.n}"`, `Súmula ${x.n}/STJ`, esc(cortarTxt(x.t, 130)))),
+        ...smf.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x)).slice(0, 4).map((x) => linha(`data-br-sumf="${esc(x._k)}"`, `${esc(x._rot)}/STF`, esc(cortarTxt(x.t, 130))))];
+      const minL = [...(cp?.ministros || []).filter(casa).slice(0, 4).map((m) => linha(`data-br-min="${esc(m.id)}"`, esc(m.nome), "Ministro do STJ")),
+        ...(cpf?.ministros || []).filter(casa).slice(0, 4).map((m) => linha(`data-br-minf="${esc(m.id)}"`, esc(m.nome), "Ministro do STF"))];
+      const acoes = [comSTJ() ? linha(`data-br-ir="pesquisa"`, `Pesquisar “${esc(txt)}” nos acórdãos`, "Acervo de acórdãos do STJ") : "",
+        linha(`data-br-ir="repetitivos"`, `Pesquisar “${esc(txt)}” nos precedentes`, comSTJ() ? "Repetitivos, IAC e controvérsias" : "Temas de repercussão geral")].filter(Boolean);
+      res.innerHTML = grupo("Temas", temasL) + grupo("Súmulas", smL) + grupo("Ministros", minL) + grupo("Pesquisar em", acoes);
+    }
+    q.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(procurar, 160); });
+    $("#br-f").addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(tm); procurar().then(() => $(".br-it", res)?.click()); });
+    q.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); $(".br-it", res)?.focus(); } });
+    res.addEventListener("keydown", (e) => {
+      const its = $$(".br-it", res), i = its.indexOf(document.activeElement); if (i < 0) return;
+      if (e.key === "ArrowDown") { e.preventDefault(); its[Math.min(i + 1, its.length - 1)].focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); (i ? its[i - 1] : q).focus(); }
+    });
+    res.addEventListener("click", (e) => {
+      const b = e.target.closest(".br-it"); if (!b) return;
+      const d = b.dataset, txt = q.value.trim();
+      if (d.brTema) { const [tp, n] = d.brTema.split("|"); abrirTema(tp, +n); }
+      else if (d.brSum) abrirSumula(+d.brSum);
+      else if (d.brSumf) abrirSumulaSTF(d.brSumf);
+      else if (d.brMin) abrirMinistro(d.brMin);
+      else if (d.brMinf) abrirMinistroSTF(d.brMinf);
+      else if (d.brIr) { fecharGaveta(); location.hash = `#${d.brIr}?q=${encodeURIComponent(txt)}`; }
+    });
+  }
+  const cortarTxt = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, "")}…` : t; };
+
+  // ================================================================ BUSCAS GUARDADAS
+  // Combinações de filtros guardadas pelo usuário (ficam na conta, como os salvos).
+  const buscasG = () => (P.buscas = P.buscas || []);
+  function desenharBuscas() {
+    const el = $("#buscas-g"); if (!el) return;
+    const { v } = lerHash(), h = location.hash, temFiltro = h.includes("?") && !/[?&](importar|foco)=/.test(h);
+    const daqui = buscasG().filter((b) => b.v === v);
+    const ja = buscasG().some((b) => b.h === h);
+    el.hidden = !daqui.length && !temFiltro;
+    el.innerHTML = daqui.map((b, i) => `<span class="bg-chip${b.h === h ? " atual" : ""}"><a href="${esc(b.h)}">${esc(b.nome)}</a><button type="button" data-bg-rm="${esc(b.h)}" aria-label="Apagar a busca ${esc(b.nome)}">${ico("x")}</button></span>`).join("")
+      + (temFiltro && !ja ? `<button type="button" class="btn btn-fant btn-peq" id="bg-guardar">${ico("salvar")} Guardar estes filtros</button>` : "");
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#bg-guardar")) {
+      const { v } = lerHash(), def = vdef(VIEWS.find((x) => x.id === v));
+      const q = new URLSearchParams(location.hash.split("?")[1] || "").get("q");
+      const sug = q ? `${def.menu || def.tit}: ${q}` : `${def.menu || def.tit} (${buscasG().filter((b) => b.v === v).length + 1})`;
+      abrirGaveta("Buscas guardadas", "Guardar estes filtros", `<form id="bg-f" class="br-form"><label for="bg-nome">Nome</label><input id="bg-nome" maxlength="60" value="${esc(sug)}"><div class="acoes" style="margin-top:12px"><button class="btn btn-pri" type="submit">Guardar</button></div></form><p class="nota" style="margin-top:12px">A busca aparece logo abaixo do título desta seção, em qualquer aparelho em que você entrar.</p>`);
+      const h = location.hash;
+      setTimeout(() => $("#bg-nome")?.select(), 60);
+      $("#bg-f").addEventListener("submit", (ev) => { ev.preventDefault(); const nome = $("#bg-nome").value.trim() || sug; buscasG().push({ v, h, nome }); salvarP(); fecharGaveta(); desenharBuscas(); toast("Busca guardada."); });
+    }
+    const rm = e.target.closest("[data-bg-rm]");
+    if (rm) { const i = buscasG().findIndex((b) => b.h === rm.dataset.bgRm); if (i >= 0) { const [b] = buscasG().splice(i, 1); salvarP(); desenharBuscas(); toast("Busca apagada.", { rot: "Desfazer", fn: () => { buscasG().splice(i, 0, b); salvarP(); desenharBuscas(); } }); } }
+  });
+  window.addEventListener("hashchange", () => setTimeout(desenharBuscas, 0));
 
   // ================================================================ ATALHOS DE TECLADO
   // "g" seguido de uma letra abre a seção (g v = Visão geral, g a = Atualize-se...); "?" lista os atalhos.
@@ -3743,6 +3888,16 @@
       }
       const meses = [...new Set(ix.map((r) => r.m))].sort();
       const perIx = meses.length ? `${fmtMesL(meses[0])} a ${fmtMesL(meses[meses.length - 1])}` : "últimos meses";
+      // Linha do tempo: os marcos do assunto, do mais recente ao mais antigo.
+      const evs = [
+        ...firmadas.filter((x) => x.julg).map((x) => ({ d: x.julg, tipo: "Tese firmada", tit: `${x.tp} ${x.n}`, a: `data-lt-tema="${esc(x.tp)}|${x.n}"` })),
+        ...pendentes.filter((x) => x.afet).map((x) => ({ d: x.afet, tipo: "Tema afetado", tit: `${x.tp} ${x.n}`, a: `data-lt-tema="${esc(x.tp)}|${x.n}"` })),
+        ...sums.filter((x) => x.julg).map((x) => ({ d: x.julg, tipo: "Súmula aprovada", tit: `Súmula ${x.n}`, a: `data-lt-sum="${x.n}"` })),
+        ...infs.filter((x) => x.d).map((x) => ({ d: x.d, tipo: "Informativo", tit: cortarTxt(x.tit || x.t || x.dest || "", 90) || "Nota do Informativo", a: "" })),
+        ...acsTese.filter((r) => r.dd || r.dj).slice(0, 4).map((r) => ({ d: r.dd || r.dj, tipo: "Acórdão com tese", tit: `${r.cl} ${fmtNumProc(r.n)}`, a: `data-lt-ac="${esc(r.id)}"` })),
+      ].sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 12);
+      const linhaTempo = evs.length > 2 ? `<section class="pan-bloco" id="pan-tempo"><header><h3>Linha do tempo</h3><span class="nota">Os marcos mais recentes deste assunto.</span></header>
+        <ol class="lt">${evs.map((e) => `<li><span class="lt-d">${fmtData(e.d)}</span><span class="lt-t">${esc(e.tipo)}</span>${e.a ? `<button type="button" class="link-acao" ${e.a}>${esc(e.tit)}</button>` : `<span>${esc(e.tit)}</span>`}</li>`).join("")}</ol></section>` : "";
       const bloco = (id, tit, n, sub, conteudo, link) => `<section class="pan-bloco" id="pan-${id}">
           <header><h3>${tit}</h3><span class="pan-n">${fmtInt(n)}</span>${sub ? `<span class="nota">${sub}</span>` : ""}${link && n ? `<a class="link-acao dir" href="${link}">Ver todos ${ico("seta")}</a>` : ""}</header>
           ${n ? conteudo : `<p class="nota pan-nada">Nada encontrado nesta fonte.</p>`}</section>`;
@@ -3760,6 +3915,7 @@
           ${ampliar > 0 ? `<p class="pan-ampliar">Sem as aspas (palavras em qualquer ordem), o panorama traria mais ${ampliar} súmula(s), tese(s) ou tema(s). <button type="button" class="link-acao" data-pan-ampliar>Acompanhar sem aspas</button></p>` : ""}
           <p class="nota" style="margin-top:12px">Os acórdãos do panorama são os dos últimos meses, conferidos no cabeçalho da ementa e na tese. <a class="link-acao" href="#pesquisa?q=${q}&p=todo">Pesquisar o inteiro teor das ementas em todo o acervo ${ico("seta")}</a></p>
         </div>
+        ${linhaTempo}
         ${bloco("rep", "Teses firmadas em repetitivos e IAC", firmadas.length, "Vinculam os demais órgãos do Judiciário (art. 927, III, do CPC).", `<ol class="lista">${firmadas.slice(0, 5).map((x) => linhaTema(x, emPauta.get(`${x.tp}-${x.n}`) ? `<span class="selo alta">Em pauta</span>` : "", termos)).join("")}</ol>`, `#repetitivos?q=${q}&tipo=todos`)}
         ${bloco("pend", "Temas afetados, ainda sem tese", pendentes.length, "Questões que o STJ vai uniformizar; confira se há suspensão de processos.", `<ol class="lista">${pendentes.slice(0, 5).map((x) => { const pt = emPauta.get(`${x.tp}-${x.n}`); return linhaTema(x, pt ? `<span class="selo alta">Em pauta ${fmtData(pt[0].d)}</span>` : "", termos); }).join("")}</ol>`, `#repetitivos?q=${q}&tipo=todos`)}
         ${bloco("sum", "Súmulas", sums.length, sums.some((x) => x.sit === "cancelada") ? "As canceladas aparecem por último." : "", `<ol class="lista">${sums.slice(0, 5).map((x) => cardSumula(x, termos)).join("")}</ol>`, `#sumulas?q=${q}&sit=`)}
@@ -3768,6 +3924,11 @@
         ${bloco("ac", "Acórdãos recentes", acs.length, `${fmtInt(acsTese.length)} com tese destacada. ${Object.entries(porOrg).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([o, n]) => `${esc(D.orgaos[o] || o)}: ${n}`).join(" · ")}`,
           `<ol class="lista" id="pan-ac">${[...acsTese, ...acs.filter((r) => !(r.tese || r.tj))].slice(0, 5).map((r) => cardAcordao(r, { termos })).join("")}</ol>`, `#pesquisa?q=${q}&p=u3`)}`;
       $$("[data-pan-t]", corpo).forEach((b) => b.addEventListener("click", () => { D.radarPan = b.dataset.panT; renderPanorama(corpo); }));
+      $$("[data-lt-tema], [data-lt-sum], [data-lt-ac]", corpo).forEach((b) => b.addEventListener("click", () => {
+        if (b.dataset.ltTema) { const [tp, n] = b.dataset.ltTema.split("|"); abrirTema(tp, +n); }
+        else if (b.dataset.ltSum) abrirSumula(+b.dataset.ltSum);
+        else { const r = acs.find((x) => String(x.id) === b.dataset.ltAc); if (r) abrirAcordao(r); }
+      }));
       $$("[data-pan-ir]", corpo).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); $(`#pan-${a.dataset.panIr}`, corpo)?.scrollIntoView({ behavior: "smooth", block: "start" }); }));
       $("[data-pan-ampliar]", corpo)?.addEventListener("click", () => {
         const novo = sel.replace(/"/g, "").trim(), i = P.termos.indexOf(sel);
@@ -6732,9 +6893,9 @@
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") fecharGaveta();
-      if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); irParaBusca(); }
+      if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); buscaRapida(); }
     });
-    $("#topo-busca").addEventListener("click", irParaBusca);
+    $("#topo-busca").addEventListener("click", buscaRapida);
     const topo = $("#topo");
     window.addEventListener("scroll", () => topo.classList.toggle("rolou", window.scrollY > 4), { passive: true });
     try { D.man = await getJSON("data/manifest.json"); }

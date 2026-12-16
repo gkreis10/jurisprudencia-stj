@@ -347,7 +347,7 @@ mark { background: var(--real); color: inherit; border-radius: 3px; padding: 0 2
 /* Gaveta (detalhes) */
 .veu { position: fixed; inset: 0; background: rgba(8, 14, 24, .42); z-index: 50; opacity: 0; transition: opacity 240ms ease; }
 .veu.vis { opacity: 1; }
-.gaveta { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); background: var(--sup); z-index: 51; box-shadow: var(--sombra-3); display: flex; flex-direction: column; transform: translateX(100%); transition: transform 300ms var(--ease-drawer); }
+.gaveta { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); background: var(--sup); z-index: 51; box-shadow: var(--sombra-3); display: flex; flex-direction: column; transform: translateX(100%); transition: transform 240ms var(--ease-drawer); }
 .gaveta.vis { transform: none; }
 .gaveta-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--linha); }
 .gaveta-cab h2 { margin: 0; font: 700 22px/1.25 var(--serif); }
@@ -1559,3 +1559,52 @@ html.acesso-bloqueado body > :not(.acesso):not(.toasts):not(script) { display: n
 .btn-salvar.acabou-salvar svg { animation: salvo-pop 260ms cubic-bezier(0.23, 1, 0.32, 1); }
 @keyframes salvo-pop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .btn-salvar.acabou-salvar svg { animation: none; } }
+
+/* ================================================================ AJUSTES DE LEITURA (dez/2026)
+   As cores das matérias e das situações continuam como antes. */
+/* Termo pesquisado: destaque mais visível, sem pesar no texto */
+mark { background: var(--real); color: var(--tx); box-shadow: inset 0 -2px 0 rgb(202 138 4 / .5); }
+/* Ementas e teses: linhas de leitura confortável em monitores largos */
+.item .verb, .item .texto-serif, .item .tese, .nota-tese, .gaveta .texto-serif { max-width: 96ch; }
+/* Contadores do menu: um leve pulso quando o número muda */
+.cont.mudou { animation: cont-pulso 320ms cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes cont-pulso { 0% { transform: scale(1); } 45% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .cont.mudou { animation: none; } }
+/* Temas já abertos: título em tom mais leve, como link visitado */
+.item.visto .item-cab > b, .item.visto .item-tit { color: var(--tx-2); font-weight: 600; }
+/* Busca rápida */
+.br-form input, .br-form label { width: 100%; }
+.br-form label { display: block; font-size: 13px; font-weight: 600; color: var(--tx-2); margin-bottom: 6px; }
+.br-form input { height: 44px; border: 1px solid var(--linha-2); border-radius: 10px; background: var(--sup); color: var(--tx); padding: 0 14px; font: inherit; font-size: 16px; }
+.br-form input:focus-visible { outline: 2px solid var(--pri); outline-offset: 1px; }
+.br-res { margin-top: 14px; }
+.br-res h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 650; color: var(--tx-3); }
+.br-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.br-it { width: 100%; text-align: left; display: grid; gap: 2px; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--tx); font: inherit; cursor: pointer; }
+.br-it b { font-size: 14.5px; font-weight: 600; }
+.br-it span { font-size: 13px; color: var(--tx-3); line-height: 1.4; }
+.br-it:focus-visible { outline: 2px solid var(--pri); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .br-it:hover { background: var(--sup-2); } }
+/* Buscas guardadas, abaixo do título da seção */
+.buscas-g { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 1180px; width: 100%; margin: 0 auto; padding: 0 32px 10px; }
+.bg-chip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--linha-2); border-radius: 99px; background: var(--sup); padding: 0 4px 0 12px; height: 30px; font-size: 13px; }
+.bg-chip a { color: var(--tx); text-decoration: none; font-weight: 500; }
+.bg-chip.atual { border-color: var(--pri); }
+.bg-chip.atual a { color: var(--pri); }
+.bg-chip button { border: 0; background: none; color: var(--tx-3); width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
+.bg-chip button svg { width: 13px; height: 13px; }
+@media (max-width: 860px) { .buscas-g { padding: 0 16px; } }
+/* Comparação de temas */
+.cmp-rolagem { overflow-x: auto; }
+.cmp { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
+.cmp th, .cmp td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--linha); }
+.cmp tbody th { width: 92px; font-weight: 600; color: var(--tx-3); font-size: 13px; }
+.cmp td { min-width: 200px; color: var(--tx); }
+.cmp thead th { font-size: 15px; }
+/* Linha do tempo do assunto (Meu radar) */
+.lt { list-style: none; margin: 4px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--linha); display: grid; gap: 10px; }
+.lt li { position: relative; display: grid; grid-template-columns: 88px 140px 1fr; gap: 10px; align-items: baseline; font-size: 14px; }
+.lt li::before { content: ""; position: absolute; left: -19px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--sup); border: 2px solid var(--linha-2); }
+.lt-d { color: var(--tx-3); font-variant-numeric: tabular-nums; font-size: 13px; }
+.lt-t { color: var(--tx-2); font-weight: 600; font-size: 13px; }
+@media (max-width: 640px) { .lt li { grid-template-columns: 1fr; gap: 2px; } }
