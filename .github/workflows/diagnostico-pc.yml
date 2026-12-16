@@ -68,6 +68,19 @@ jobs:
           $py | Set-Content -Encoding utf8 teste_paginas.py
           python teste_paginas.py
 
+      # Conferência do coletor de Teses e ministros: recoleta a última edição das Teses e os
+      # currículos e compara com o que já está guardado. Não grava nada.
+      - uses: actions/checkout@v6
+      - name: Conferir o coletor de Teses e ministros
+        shell: powershell
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
+        run: |
+          python -m venv .venv-diag
+          .\.venv-diag\Scripts\python.exe -m pip install --quiet beautifulsoup4
+          .\.venv-diag\Scripts\python.exe scripts\coletar_stj_paginas.py --conferir
+
       - name: A cópia dos dados do GitHub serve para este computador?
         id: copia
         uses: actions/cache/restore@v5
