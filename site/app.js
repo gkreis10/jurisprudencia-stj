@@ -2559,8 +2559,9 @@
       pop.classList.toggle("largo", dim === "ar");
       if (!folha) {
         const r = botao.getBoundingClientRect();
-        pop.style.left = `${Math.max(12, Math.min(r.left, innerWidth - (dim === "ar" ? 676 : 400)))}px`; pop.style.top = `${r.bottom + 8}px`;
-      } else { pop.style.left = ""; pop.style.top = ""; }
+        const x = Math.max(12, Math.min(r.left, innerWidth - (dim === "ar" ? 676 : 400)));
+        pop.style.left = `${x}px`; pop.style.top = `${r.bottom + 8}px`; pop.style.transformOrigin = `${Math.round(r.left + r.width / 2 - x)}px top`;
+      } else { pop.style.left = ""; pop.style.top = ""; pop.style.transformOrigin = ""; }
       pop.hidden = false; veu.hidden = !folha;
       requestAnimationFrame(() => { pop.classList.add("vis"); veu.classList.add("vis"); });
       const q = $("#fd-rel-q", pop);
@@ -3311,7 +3312,8 @@
     const grupo = (tit, l) => l.length ? `<h3>${tit}</h3><ul class="br-lista">${l.join("")}</ul>` : "";
     async function procurar() {
       const meu = ++tk, txt = q.value.trim(); if (!txt) { res.innerHTML = '<p class="nota">Digite um número de tema ou de súmula, o nome de um ministro ou um assunto.</p>'; return; }
-      const nq = norm(txt), num = +(/(\d{1,5})/.exec(txt.replace(/\./g, ""))?.[1] || 0), toks = nq.split(/\s+/).filter((w) => w.length > 2 && !/^(tema|sumula|stj|stf|de|da|do)$/.test(w));
+      const nq = norm(txt), num = +(/(\d{1,5})/.exec(txt.replace(/\./g, ""))?.[1] || 0);
+      let toks = nq.split(/\s+/).filter((w) => w.length > 2 && !/^(tema|sumula|stj|stf|de|da|do)$/.test(w));
       const casa = (x) => toks.length && toks.every((w) => (x._n || "").includes(w));
       const pedeSum = /sumula/.test(nq), pedeTema = /tema/.test(nq) || (!pedeSum && num);
       const [t, rg, sm, smf, cp, cpf] = await Promise.all([
@@ -3323,11 +3325,27 @@
         ...rg.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x)).slice(0, 4).map((x) => linha(`data-br-tema="RG|${x.n}"`, `Tema ${x.n}/STF`, esc(cortarTxt(x.tese || x.q || x.t, 130))))];
       const smL = [...sm.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x)).slice(0, 5).map((x) => linha(`data-br-sum="${x.n}"`, `Súmula ${x.n}/STJ`, esc(cortarTxt(x.t, 130)))),
         ...smf.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x)).slice(0, 4).map((x) => linha(`data-br-sumf="${esc(x._k)}"`, `${esc(x._rot)}/STF`, esc(cortarTxt(x.t, 130))))];
+      // Nada encontrado: tenta corrigir erros de digitação ("presrição" → "prescrição") pelo vocabulário da base.
+      let corrigido = "";
+      if (!temasL.length && !smL.length && toks.length && !num) {
+        const voc = D.vocabBR || (D.vocabBR = [...new Set([...t, ...rg, ...sm, ...smf, ...(cp?.ministros || []), ...(cpf?.ministros || [])].flatMap((x) => (x._n || "").split(/[^a-z0-9]+/)).filter((w) => w.length > 3))]);
+        const novos = toks.map((w) => (voc.includes(w) || /\d/.test(w) ? w : maisProxima(w, voc) || w));
+        if (novos.some((w, i) => w !== toks[i])) {
+          toks = novos; corrigido = novos.join(" ");
+          temasL.push(...t.filter(casa).slice(0, 6).map((x) => linha(`data-br-tema="${esc(x.tp)}|${x.n}"`, `${esc(x.tp)} ${x.n}/STJ`, esc(cortarTxt(x.tese || x.q, 130)))),
+            ...rg.filter(casa).slice(0, 4).map((x) => linha(`data-br-tema="RG|${x.n}"`, `Tema ${x.n}/STF`, esc(cortarTxt(x.tese || x.q || x.t, 130)))));
+          smL.push(...sm.filter(casa).slice(0, 5).map((x) => linha(`data-br-sum="${x.n}"`, `Súmula ${x.n}/STJ`, esc(cortarTxt(x.t, 130)))),
+            ...smf.filter(casa).slice(0, 4).map((x) => linha(`data-br-sumf="${esc(x._k)}"`, `${esc(x._rot)}/STF`, esc(cortarTxt(x.t, 130)))));
+        }
+      }
       const minL = [...(cp?.ministros || []).filter(casa).slice(0, 4).map((m) => linha(`data-br-min="${esc(m.id)}"`, esc(m.nome), "Ministro do STJ")),
         ...(cpf?.ministros || []).filter(casa).slice(0, 4).map((m) => linha(`data-br-minf="${esc(m.id)}"`, esc(m.nome), "Ministro do STF"))];
       const acoes = [comSTJ() ? linha(`data-br-ir="pesquisa"`, `Pesquisar “${esc(txt)}” nos acórdãos`, "Acervo de acórdãos do STJ") : "",
         linha(`data-br-ir="repetitivos"`, `Pesquisar “${esc(txt)}” nos precedentes`, comSTJ() ? "Repetitivos, IAC e controvérsias" : "Temas de repercussão geral")].filter(Boolean);
-      res.innerHTML = grupo("Temas", temasL) + grupo("Súmulas", smL) + grupo("Ministros", minL) + grupo("Pesquisar em", acoes);
+      const nada = !temasL.length && !smL.length && !minL.length;
+      res.innerHTML = (corrigido ? `<p class="nota br-corr">Mostrando resultados para “${esc(corrigido)}”.</p>` : "")
+        + (nada ? `<p class="nota">Nenhum tema, súmula ou ministro com esses termos. Tente menos palavras ou o número (ex.: “tema 1234”, “súmula 7”), ou pesquise nos acórdãos:</p>` : "")
+        + grupo("Temas", temasL) + grupo("Súmulas", smL) + grupo("Ministros", minL) + grupo("Pesquisar em", acoes);
     }
     q.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(procurar, 160); });
     $("#br-f").addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(tm); procurar().then(() => $(".br-it", res)?.click()); });
@@ -3347,6 +3365,24 @@
       else if (d.brMinf) abrirMinistroSTF(d.brMinf);
       else if (d.brIr) { fecharGaveta(); location.hash = `#${d.brIr}?q=${encodeURIComponent(txt)}`; }
     });
+  }
+  // Palavra do vocabulário mais próxima (até 1 letra de diferença; 2 em palavras longas).
+  function maisProxima(w, voc) {
+    const lim = w.length > 7 ? 2 : 1; let melhor = "", dm = lim + 1;
+    for (const v of voc) {
+      if (Math.abs(v.length - w.length) > lim || v[0] !== w[0]) continue;
+      const d = distancia(w, v, dm); if (d < dm) { dm = d; melhor = v; if (d === 1 && lim === 1) break; }
+    }
+    return dm <= lim ? melhor : "";
+  }
+  function distancia(a, b, max) {
+    let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i]; let menor = i;
+      for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); menor = Math.min(menor, cur[j]); }
+      if (menor >= max) return max; ant = cur;
+    }
+    return ant[b.length];
   }
   const cortarTxt = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, "")}…` : t; };
 
@@ -3377,6 +3413,24 @@
     if (rm) { const i = buscasG().findIndex((b) => b.h === rm.dataset.bgRm); if (i >= 0) { const [b] = buscasG().splice(i, 1); salvarP(); desenharBuscas(); toast("Busca apagada.", { rot: "Desfazer", fn: () => { buscasG().splice(i, 0, b); salvarP(); desenharBuscas(); } }); } }
   });
   window.addEventListener("hashchange", () => setTimeout(desenharBuscas, 0));
+
+  // ================================================================ BORDAS DE ROLAGEM
+  // Faixas de filtros, abas e etiquetas que rolam para o lado: a borda esmaece onde ainda há conteúdo.
+  const SEL_ROLA = ".fd-filtros, .filtros-lista, .segmentos, .chips, .rolagem, .sv-lado, .tabela-wrap, .tabela-rolagem, .cmp-rolagem";
+  function marcarRolagens() {
+    for (const el of document.querySelectorAll(SEL_ROLA)) {
+      const rola = el.scrollWidth > el.clientWidth + 4;
+      el.classList.toggle("rola-lado", rola);
+      if (!rola) { el.classList.remove("fade-esq", "fade-dir"); continue; }
+      const atualizar = () => { el.classList.toggle("fade-esq", el.scrollLeft > 4); el.classList.toggle("fade-dir", el.scrollLeft + el.clientWidth < el.scrollWidth - 4); };
+      if (!el._rolaLigado) { el._rolaLigado = true; el.addEventListener("scroll", atualizar, { passive: true }); }
+      atualizar();
+    }
+  }
+  let tmRola = 0;
+  const agendarRolagens = () => { clearTimeout(tmRola); tmRola = setTimeout(marcarRolagens, 120); };
+  new MutationObserver(agendarRolagens).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener("resize", agendarRolagens, { passive: true });
 
   // ================================================================ ATALHOS DE TECLADO
   // "g" seguido de uma letra abre a seção (g v = Visão geral, g a = Atualize-se...); "?" lista os atalhos.
@@ -3888,7 +3942,7 @@
       const corpo = $("#rd-corpo", main);
       corpo.innerHTML = `
         <div class="barra-res"><p><b>${fmtInt(vis.length)}</b> resultado(s) · novidades contadas desde ${fmtData(P.vistoEm)}</p></div>
-        ${vis.length ? `<ol class="lista" id="rd-lista">${pgRd.fatia(vis).map((x) => itemRadarLinha(x, termos)).join("")}</ol>${pgRd.html(vis.length)}` : vazio("radar", "Nada neste filtro", "Troque os filtros acima para ver os demais resultados.")}`;
+        ${vis.length ? `<ol class="lista" id="rd-lista">${pgRd.fatia(vis).map((x) => itemRadarLinha(x, termos)).join("")}</ol>${pgRd.html(vis.length)}` : vazio("radar", "Nada neste filtro", "Volte a Prioridade para “Todas” e o Tipo para “Tudo”, ou escolha outro assunto acompanhado.")}`;
       const ul = $("#rd-lista", main); if (ul) ligarCards(ul);
     }
     // Processos e OABs: um bloco por item acompanhado, com o que apareceu sobre ele.
@@ -4447,8 +4501,8 @@
       const folha = matchMedia("(max-width: 860px)").matches;
       POPF.el.classList.toggle("folha", folha);
       POPF.el.classList.toggle("largo", d.tipo === "materia");
-      if (!folha && botao) { const r = botao.getBoundingClientRect(), w = d.tipo === "materia" ? 676 : 416; POPF.el.style.left = `${Math.max(12, Math.min(r.left, innerWidth - w))}px`; POPF.el.style.top = `${r.bottom + 8}px`; }
-      else { POPF.el.style.left = ""; POPF.el.style.top = ""; }
+      if (!folha && botao) { const r = botao.getBoundingClientRect(), w = d.tipo === "materia" ? 676 : 416, x = Math.max(12, Math.min(r.left, innerWidth - w)); POPF.el.style.left = `${x}px`; POPF.el.style.transformOrigin = `${Math.round(r.left + r.width / 2 - x)}px top`; POPF.el.style.top = `${r.bottom + 8}px`; }
+      else { POPF.el.style.left = ""; POPF.el.style.top = ""; POPF.el.style.transformOrigin = ""; }
       if (botao && POPF.el.hidden) POPF.foco = botao; // o foco volta ao botão do filtro quando o painel fecha
       POPF.el.setAttribute("aria-label", d.titulo || d.rot || "Filtro");
       POPF.el.hidden = false; POPF.veu.hidden = !folha;
@@ -5483,7 +5537,7 @@
     };
     const render = () => {
       const box = $("#jt-lista"); const tot = plano ? linhas.length : linhas.length;
-      if (!tot) { box.innerHTML = vazio("sumulas", "Nenhuma tese encontrada", "Revise os termos, a matéria ou o período."); $("#jt-pag").innerHTML = ""; $("#jt-abrir-todas").hidden = true; return; }
+      if (!tot) { box.innerHTML = vazio("sumulas", "Nenhuma tese encontrada", "Use menos palavras, retire as aspas ou volte a matéria e o período para “Todos”."); $("#jt-pag").innerHTML = ""; $("#jt-abrir-todas").hidden = true; return; }
       const vis = pgJt.fatia(linhas);
       if (plano) box.innerHTML = `<ol class="jt-teses plano">${vis.map((x) => linhaTeseJT(x, termos, true)).join("")}</ol>`;
       else {
@@ -6061,7 +6115,7 @@
     };
     const render = () => {
       const box = $("#is-lista");
-      if (porEdicao ? !edsLista.length : !lista.length) { $("#is-pag").innerHTML = ""; box.innerHTML = vazio("destaques", "Nenhum julgado encontrado", "Revise os termos ou os filtros."); return; }
+      if (porEdicao ? !edsLista.length : !lista.length) { $("#is-pag").innerHTML = ""; box.innerHTML = vazio("destaques", "Nenhum julgado encontrado", "Retire as aspas, use menos palavras ou amplie a matéria e o período."); return; }
       if (porEdicao) {
         const vis = pg.fatia(edsLista);
         $("#is-pag").innerHTML = pg.html(edsLista.length);
@@ -6175,7 +6229,7 @@
         const ex = `${pts ? `<span class="selo alta">Em pauta ${fmtData(pts[0].d)}</span>` : ""}${/suspens/i.test(x.info || "") && x._g === "andamento" ? `<span class="selo rel">Suspensão</span>` : ""}`;
         return linhaTema(x, ex, termos);
       }).join(""));
-      if (!lista.length) ul.innerHTML = vazio("repetitivos", "Nenhum registro encontrado", "Revise os filtros ou os termos da pesquisa.");
+      if (!lista.length) ul.innerHTML = vazio("repetitivos", "Nenhum registro encontrado", "Tente o número do tema (ex.: 1234), retire as aspas ou volte os filtros para “Todos”. Para julgados sobre o assunto, use a Pesquisa de acórdãos.");
     };
     const aplicar = () => {
       f.q = $("#rp-q").value;

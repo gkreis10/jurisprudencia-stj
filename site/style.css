@@ -397,7 +397,7 @@ mark { background: var(--real); color: inherit; border-radius: 3px; padding: 0 2
   .barra-inf .ativa { color: var(--pri); }
   .barra-inf svg { width: 22px; height: 22px; }
   .barra-inf .cont { position: absolute; top: 2px; left: 55%; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: #e5484d; color: #fff; font-size: 10px; display: grid; place-items: center; }
-  .gaveta { top: auto; left: 0; width: 100vw; max-height: 88vh; border-radius: 18px 18px 0 0; transform: translateY(100%); }
+  .gaveta { top: auto; left: 0; width: 100vw; max-height: 88vh; max-height: 88dvh; border-radius: 18px 18px 0 0; transform: translateY(100%); }
   .gaveta.vis { transform: none; }
   .gaveta::before { content: ""; width: 38px; height: 4px; border-radius: 4px; background: var(--linha-2); position: absolute; top: 7px; left: 50%; transform: translateX(-50%); }
   .dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
@@ -1662,3 +1662,22 @@ mark { background: var(--real); color: var(--tx); box-shadow: inset 0 -2px 0 rgb
 .marca-ico.marca-logo img { width: 100%; height: 100%; display: block; }
 /* Cartões mais enxutos: nas listas, a etiqueta mostra só a matéria (a subárea aparece ao passar o mouse e na ficha) */
 .lista .item .selo.area .sub, .lista-notas .selo.area .sub { display: none; }
+
+/* ================================================================ POLIMENTO (dez/2026)
+   Regras da skill "polimento-de-sites": números tabulares, títulos equilibrados, menus que nascem
+   do botão, bordas de rolagem esmaecidas e altura estável no celular. */
+body { font-variant-numeric: tabular-nums; }
+.texto-serif, .ementa, .em-trecho, .tese, .verb-top, .nota-tese { font-variant-numeric: normal; }
+h1, h2, h3, h4, .item-tit, .dest-tit, .car-tit, .pan-tit { text-wrap: balance; }
+p, .em-trecho, .ementa .em-p span { text-wrap: pretty; }
+.btn, .chip, .selo, .tag { white-space: nowrap; }
+/* Menus de filtro: crescem do botão clicado (origem definida no script); entram em 180 ms e saem mais rápido */
+.fd-pop { transform: translateY(-4px) scale(0.95); transition-duration: 110ms; }
+.fd-pop.vis { transition-duration: 180ms; }
+/* Faixas que rolam para o lado: a borda some aos poucos onde ainda há conteúdo */
+.rola-lado.fade-dir { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+.rola-lado.fade-esq { -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px); mask-image: linear-gradient(90deg, transparent, #000 32px); }
+.rola-lado.fade-esq.fade-dir { -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+/* Celular: nada rola para os lados; a gaveta usa a altura visível real */
+html, body { overflow-x: clip; }
+
