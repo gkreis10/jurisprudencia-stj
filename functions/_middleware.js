@@ -9,7 +9,7 @@
 const SUPABASE_URL = "https://zvyiqewdqpnmhueggawl.supabase.co"; // Project URL, por exemplo https://abcd1234.supabase.co
 const SUPABASE_CHAVE = "sb_publishable_xuuzZPNKPS0zv8fualiemA__PeWP-q1"; // Publishable key (sb_publishable_...), usada só na conferência alternativa
 
-const PUBLICOS = new Set(["/", "/index.html", "/acesso.js", "/style.css", "/favicon.ico"]);
+const PUBLICOS = new Set(["/", "/index.html", "/acesso.js", "/style.css", "/favicon.ico", "/compartilhar.png", "/apple-touch-icon.png"]);
 const ehPublico = (p) => PUBLICOS.has(p) || /^\/vendor\/[\w.-]+\.woff2$/.test(p);
 
 const dec = new TextDecoder();
