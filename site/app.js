@@ -910,7 +910,30 @@
   const informativos = () => carregar("informativos", (l) => { l.forEach(prepInfo); l.idx = new Map(l.map((x) => [x.id, x])); return l; });
   const infoIndice = () => carregar("informativos/indice");
   // Edições antigas ficam em arquivos por ano, carregados só quando pedidos.
-  const infoAno = (ano) => carregar(`informativos/${ano}`, (l) => { l.forEach(prepInfo); return l; }).then(async (l) => { const r = await informativos(); for (const x of l) r.idx.set(x.id, x); return l; });
+  // Anos antigos do Informativo quase nunca mudam: ficam guardados neste navegador (Cache Storage) e só
+  // são baixados de novo quando a versão do índice muda. Apagados ao sair da conta.
+  async function getJSONfixo(url, ver) {
+    const chave = new URL(`${url}?v=${encodeURIComponent(ver || "0")}`, location.href).href;
+    let cx = null;
+    try { cx = await caches.open("radar-fixos"); const hit = await cx.match(chave); if (hit) return await hit.json(); } catch { cx = null; }
+    const r = await buscarRede(url, { cache: "no-cache" });
+    if (!r.ok) throw new Error(`${r.status} ao carregar ${url}`);
+    if (cx) {
+      const copia = r.clone(), base = chave.split("?")[0];
+      cx.put(chave, copia).then(() => cx.keys()).then((ks) => Promise.all(ks.filter((k) => k.url.split("?")[0] === base && k.url !== chave).map((k) => cx.delete(k)))).catch(() => {});
+    }
+    return r.json();
+  }
+  // Executa fn sobre os itens, n de cada vez (downloads em paralelo, sem sobrecarregar a rede).
+  async function emParalelo(itens, fn, n = 4) {
+    let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, itens.length) }, async () => { while (i < itens.length) await fn(itens[i++]); }));
+  }
+  const infoAno = (ano) => {
+    const k = `informativos/${ano}`;
+    if (!D.cache[k]) D.cache[k] = infoIndice().catch(() => null).then((ix) => getJSONfixo(`data/${k}.json`, ix ? `${ix.corte}:${ix.antigos.at(-1)}` : "0")).then((l) => { l.forEach(prepInfo); return l; }).catch((e) => { delete D.cache[k]; throw e; });
+    return D.cache[k].then(async (l) => { const r = await informativos(); for (const x of l) r.idx.set(x.id, x); return l; });
+  };
   const teorInfo = (x) => carregar(`informativos/teor-${(x?.d || "").slice(0, 4) || "0000"}`).catch(() => carregar("informativos-teor"));
   const URL_INFO = (ed) => `https://processo.stj.jus.br/jurisprudencia/externo/informativo/?acao=pesquisarumaedicao&livre=%27${String(ed).padStart(4, "0")}%27.cod.`;
   const sumulas = () => carregar("sumulas", (l) => { for (const x of l) { x._n = norm(`${x.t} ${x.ass || ""} ${x.ramo || ""} ${x.nota || ""}`); x._d = x.julg || x.pub || ""; } return l; });
@@ -1110,8 +1133,16 @@
   // letra menor.
   const SEC_EM = /^(I{1,3}|IV|V|VI)\s*[.\-–]\s*([A-ZÀ-Ý][A-ZÀ-Ý ,/]+)\.?$/;
   const titSec = (t) => t.charAt(0) + t.slice(1).toLowerCase();
+  // Ementas no modelo do CNJ publicadas num parágrafo só ("I. Caso em exame 1. ... II. Questão em discussão 2. ...")
+  // são separadas em seções e itens, como as que já vêm em linhas.
+  const SEC_INLINE = /(^|\s)(I{1,3}|IV|V|VI)\s*[.\-–]\s*(caso em exame|quest(?:ão|ões) em discuss[ãa]o|raz(?:ões|ão) de decidir|dispositivo e teses?|dispositivo)\b\.?:?\s*/gi;
   function partesEmenta(corpo) {
-    const ps = corpo.map((x) => x.trim()).filter(Boolean);
+    const ps = corpo.flatMap((x) => {
+      x = x.trim();
+      if (!x || SEC_EM.test(x) || !(x.match(SEC_INLINE) || []).length) return [x];
+      return x.replace(SEC_INLINE, (_, esp, r, nome) => `\n${r}. ${nome.toUpperCase()}\n`).split("\n")
+        .flatMap((l) => (SEC_EM.test(l.trim()) ? [l] : l.split(/\s(?=\d{1,2}\.\s+[A-ZÀ-Ý])/))).map((l) => l.trim());
+    }).filter(Boolean);
     const estruturada = ps.some((x) => SEC_EM.test(x));
     return { ps, estruturada };
   }
@@ -3331,7 +3362,7 @@
         const voc = D.vocabBR || (D.vocabBR = [...new Set([...t, ...rg, ...sm, ...smf, ...(cp?.ministros || []), ...(cpf?.ministros || [])].flatMap((x) => (x._n || "").split(/[^a-z0-9]+/)).filter((w) => w.length > 3))]);
         const novos = toks.map((w) => (voc.includes(w) || /\d/.test(w) ? w : maisProxima(w, voc) || w));
         if (novos.some((w, i) => w !== toks[i])) {
-          toks = novos; corrigido = novos.join(" ");
+          toks = novos; corrigido = (await sugerirCorrecao(txt)) || novos.join(" ");
           temasL.push(...t.filter(casa).slice(0, 6).map((x) => linha(`data-br-tema="${esc(x.tp)}|${x.n}"`, `${esc(x.tp)} ${x.n}/STJ`, esc(cortarTxt(x.tese || x.q, 130)))),
             ...rg.filter(casa).slice(0, 4).map((x) => linha(`data-br-tema="RG|${x.n}"`, `Tema ${x.n}/STF`, esc(cortarTxt(x.tese || x.q || x.t, 130)))));
           smL.push(...sm.filter(casa).slice(0, 5).map((x) => linha(`data-br-sum="${x.n}"`, `Súmula ${x.n}/STJ`, esc(cortarTxt(x.t, 130)))),
@@ -3365,6 +3396,23 @@
       else if (d.brMinf) abrirMinistroSTF(d.brMinf);
       else if (d.brIr) { fecharGaveta(); location.hash = `#${d.brIr}?q=${encodeURIComponent(txt)}`; }
     });
+  }
+  // Cartões provisórios no formato do resultado, enquanto a busca não traz o primeiro acórdão.
+  const esqueletoCards = (n) => Array.from({ length: n }, () => `<li class="card item esq" aria-hidden="true"><i style="width:38%"></i><i style="width:72%"></i><i></i><i style="width:64%"></i></li>`).join("");
+  // Vocabulário da base (temas, súmulas, teses), com a grafia acentuada de cada palavra normalizada.
+  async function vocabulario() {
+    if (D.vocab) return D.vocab;
+    const fontes = await Promise.all([comSTJ() ? temas().catch(() => []) : [], comSTF() ? temasRG().catch(() => []) : [], comSTJ() ? sumulas().catch(() => []) : [], comSTF() ? sumulasSTF().catch(() => []) : []]);
+    const orig = new Map();
+    for (const l of fontes) for (const x of l) for (const w of String([x.tese, x.q, x.t].filter(Boolean).join(" ")).toLowerCase().match(/[a-zà-ÿ]{4,}/g) || []) { const n = norm(w); if (!orig.has(n)) orig.set(n, w); }
+    return (D.vocab = { lista: [...orig.keys()], orig });
+  }
+  // "presrição intercorente" -> "prescrição intercorrente"; vazio se não houver o que corrigir.
+  async function sugerirCorrecao(q) {
+    const v = await vocabulario().catch(() => null); if (!v) return "";
+    const ok = new Set(v.lista); let mudou = false;
+    const s = q.replace(/[A-Za-zÀ-ÿ]{4,}/g, (w) => { const n = norm(w); if (ok.has(n)) return w; const m = maisProxima(n, v.lista); if (!m) return w; mudou = true; return v.orig.get(m) || m; });
+    return mudou ? s : "";
   }
   // Palavra do vocabulário mais próxima (até 1 letra de diferença; 2 em palavras longas).
   function maisProxima(w, voc) {
@@ -4678,7 +4726,7 @@
     const dmin = datasTodas.reduce((m, d) => (d < m ? d : m), "9999"), dmax = datasTodas.reduce((m, d) => (d > m ? d : m), "");
     const corte = ix ? ix.corte : 0, antigos = ix ? ix.antigos : [];
     const carregados = new Set();
-    let tokenInf = 0;
+    let tokenInf = 0, carregandoAnt = false;
     // Anos antigos que o filtro de período exige.
     const precisa = () => {
       if (f.e === "todas") return antigos;
@@ -4743,20 +4791,28 @@
       box.innerHTML = grupos.map((g) => `<section class="grupo-notas">${g.tit ? `<header class="grupo-cab"${g.h != null ? ` style="--h:${g.h}"` : ""}><h2>${g.tit}</h2><span>${g.sub || ""}</span>${g.link ? `<a class="link-acao" href="${g.link}" target="_blank" rel="noopener">Edição oficial ${ico("externo")}</a>` : ""}</header>` : ""}
         <ol class="lista-notas">${g.itens.map((x) => cardInformativo(x, termos)).join("")}</ol></section>`).join("");
     };
-    const aplicar = async () => {
+    const aplicar = async (manter = false) => {
       f.q = $("#if-q").value;
       gravarHash("destaques", { ...f, e: f.e === "todas" ? "" : f.e, s: f.s === "rec" ? "" : f.s });
       const tk = ++tokenInf;
       const faltam = precisa().filter((a) => !carregados.has(a));
       if (faltam.length) {
+        // Edição ou datas antigas específicas: é preciso esperar. Nos demais casos, a tela abre na hora
+        // com as edições recentes e as antigas entram em segundo plano, sem mexer no que está aberto.
+        const espera = f.e.startsWith("e:") || f.e.startsWith("d:");
         let k = 0;
-        for (const a of faltam) {
-          const el = $("#if-info"); if (!el) return; // o usuário saiu da tela
-          el.innerHTML = `Carregando edições antigas do Informativo (${a})… ${Math.round((k++ / faltam.length) * 100)}%`;
+        const baixar = () => emParalelo(faltam, async (a) => {
           try { const la = await infoAno(a); if (!carregados.has(a)) { carregados.add(a); l.push(...la); } } catch { carregados.add(a); }
-          if (tk !== tokenInf) return;
+          k++; if (espera && tk === tokenInf && $("#if-info")) $("#if-info").innerHTML = `Carregando edições antigas do Informativo… ${Math.round((k / faltam.length) * 100)}%`;
+        });
+        if (espera) {
+          $("#if-info").innerHTML = "Carregando edições antigas do Informativo…";
+          await baixar();
+          if (tk !== tokenInf || !$("#if-info")) return;
+        } else if (!carregandoAnt) {
+          carregandoAnt = true;
+          baixar().then(() => { carregandoAnt = false; if ($("#if-info") && main.isConnected) aplicar(tk === tokenInf); });
         }
-        if (!$("#if-info")) return;
       }
       const c = Busca.compilar(f.q); termos = c.termos;
       const relSel = listaV(f.rl).map(norm);
@@ -4776,10 +4832,12 @@
       const nEd = new Set(lista.map((x) => x.ed)).size;
       porEdicao = ordem === "rec";
       edsLista = [...new Set(lista.map((x) => x.ed))];
-      abertasIf = new Set(edsLista.length === 1 ? edsLista : !c.vazio ? edsLista.slice(0, 3) : []);
-      $("#if-info").innerHTML = `<b>${fmtInt(lista.length)}</b> nota(s) em ${nEd} edição(ões) ${explicacaoHTML(c)}${!c.vazio && f.e !== "todas" && antigos.length ? ` <button type="button" class="link-acao" id="if-todas">Buscar em todas as edições, desde ${antigos[0]}</button>` : ""}`;
+      if (!manter) abertasIf = new Set(edsLista.length === 1 ? edsLista : !c.vazio ? edsLista.slice(0, 3) : []);
+      const aCarregar = carregandoAnt && precisa().some((a) => !carregados.has(a));
+      $("#if-info").innerHTML = `<b>${fmtInt(lista.length)}</b> nota(s) em ${nEd} edição(ões) ${explicacaoHTML(c)}${aCarregar ? ` <span class="nota carregando-bg"><span class="spinner" aria-hidden="true"></span>${c.vazio ? "carregando" : "buscando também nas"} edições de ${antigos[0]} a ${antigos.at(-1)}…</span>` : ""}${!c.vazio && f.e !== "todas" && antigos.length ? ` <button type="button" class="link-acao" id="if-todas">Buscar em todas as edições, desde ${antigos[0]}</button>` : ""}`;
       $("#if-todas")?.addEventListener("click", () => { f.e = "todas"; pilInf.desenhar(); aplicar(); });
-      pgIf.pag = 1; render();
+      if (!manter) pgIf.pag = 1;
+      render();
     };
     const rotPer = (v) => (v.startsWith("e:") ? `Informativo ${v.slice(2)}` : v.startsWith("d:") ? (() => { const [, de, ate] = v.split(":"); return `${de ? fmtData(de) : "início"} a ${ate ? fmtData(ate) : "hoje"}`; })() : "Período");
     const pilInf = pilulas($("#if-pil"), [
@@ -5076,7 +5134,7 @@
     // apareçam resultados já confirmados para esta pesquisa.
     AC.lista = []; $("#ac-pag").innerHTML = "";
     $("#ac-lista").setAttribute("aria-busy", "true");
-    $("#ac-lista").innerHTML = `<li class="busca-aguarda"><span class="spinner" aria-hidden="true"></span>Procurando no acervo. Os resultados aparecem aqui assim que forem confirmados.</li>`;
+    $("#ac-lista").innerHTML = `<li class="busca-aguarda"><span class="spinner" aria-hidden="true"></span>Procurando no acervo. Os resultados aparecem aqui assim que forem confirmados.</li>${esqueletoCards(3)}`;
     if (!ids && pares.length > 12 && (!cons.vazio || f.rl || f.c || f.a)) {
       $("#ac-info").textContent = "Consultando o índice…";
       pares = await filtrarPorIndice(cons, pares, f);
@@ -5144,7 +5202,7 @@
         prog.firstElementChild.style.width = `${(feitos / pares.length) * 100}%`;
         if (fim) return;
         const novos = desenhados ? res.length - desenhados : 0;
-        $("#ac-info").innerHTML = `<b>Busca em andamento</b> · ${fmtInt(total)} resultado(s) confirmado(s) · ${fmtInt(feitos)} de ${fmtInt(pares.length)} arquivos mensais ${pares.length < paresTodos ? "com os termos " : ""}examinados (${Math.round((feitos / pares.length) * 100)}%, agora em ${fmtMesL(mesAt)}) ${novos > 0 ? `<button type="button" class="btn btn-claro btn-peq" id="ac-novos">Mostrar ${fmtInt(novos)} novo(s)</button> ` : ""}<button type="button" class="btn btn-fant btn-peq" id="ac-parar">Parar</button>`;
+        $("#ac-info").innerHTML = `<b>Buscando…</b> <span class="contagem">${fmtInt(total)}</span> encontrado(s) · <span title="${fmtInt(feitos)} de ${fmtInt(pares.length)} arquivos mensais ${pares.length < paresTodos ? "com os termos " : ""}examinados">${Math.round((feitos / pares.length) * 100)}% examinado</span><span class="nota"> · agora em ${fmtMesL(mesAt)}</span> ${novos > 0 ? `<button type="button" class="btn btn-claro btn-peq" id="ac-novos">Mostrar ${fmtInt(novos)} novo(s)</button> ` : ""}<button type="button" class="btn btn-fant btn-peq" id="ac-parar">Parar</button>`;
         $("#ac-parar")?.addEventListener("click", () => { AC.parar = tk; });
         $("#ac-novos")?.addEventListener("click", () => { desenharParcial(); mostrar(); });
       };
@@ -5227,7 +5285,9 @@
     const situacao = interrompida || f.n ? "" : longo ? "<b>Busca completa</b> · " : "";
     const corte = total > res.length && !cortado ? ` · exibindo os ${fmtInt(res.length)} ${ordem === "rel" ? "mais aderentes" : "mais recentes"}` : "";
     // Com o índice, só são lidos os arquivos mensais que contêm os termos: a busca continua completa.
-    const lidosIB = pares.length < paresTodos ? ` · ${fmtInt(paresTodos)} arquivos mensais verificados pelo índice, ${fmtInt(pares.length)} lidos por conterem os termos` : "";
+    // O detalhe técnico do índice fica na dica (title), para a linha de resultado não ficar longa.
+    const lidosIB = "";
+    $("#ac-info").title = pares.length < paresTodos ? `${fmtInt(paresTodos)} arquivos mensais verificados pelo índice; ${fmtInt(pares.length)} lidos por conterem os termos. A busca é completa.` : "";
     const agrupados = total > nAgr && total <= res.length ? ` · ${fmtInt(total - nAgr)} publicação(ões) repetida(s) agrupada(s)` : "";
     // Arquivos que não puderam ser baixados: a lista está incompleta, e o usuário precisa saber.
     const avisoFalha = falhas ? `<span class="aviso-falha" role="alert">${ico("alerta")} ${falhas === 1 ? "1 arquivo mensal não pôde ser consultado" : `${fmtInt(falhas)} arquivos mensais não puderam ser consultados`}; os resultados podem estar incompletos. <button type="button" class="btn btn-claro btn-peq" id="ac-denovo">Tentar novamente</button></span>` : "";
@@ -5292,8 +5352,17 @@
     if (reset) pgAc.pag = 1;
     ul.innerHTML = pgAc.fatia(AC.lista).map((r) => (r._mes ? cardDjen(r._mes, { em: r._em, mes: true }) : cardAcordao(r, { termos: AC.termos }))).join("");
     $("#ac-pag").innerHTML = pgAc.html(AC.lista.length);
+    if (reset && AC.lista.length) { ul.classList.remove("cascata"); void ul.offsetWidth; ul.classList.add("cascata"); }
     if (!AC.lista.length && $("#ac-extra")?.innerHTML) ul.innerHTML = "";
-    else if (!AC.lista.length) ul.innerHTML = vazio("pesquisa", "Nenhum acórdão encontrado", "Amplie o período, escolha “Exibir: tudo” para incluir as decisões de rotina ou revise os termos. Toque em “?” para ver como combinar palavras.");
+    else if (!AC.lista.length) {
+      ul.innerHTML = vazio("pesquisa", "Nenhum acórdão encontrado", "Amplie o período, escolha “Exibir: tudo” para incluir as decisões de rotina ou revise os termos. Toque em “?” para ver como combinar palavras.", `<p id="ac-sug" class="sugestao"></p>`);
+      const q = $("#ac-q")?.value || "";
+      if (q.trim() && !/^[\d.\-\/\s]+$/.test(q)) sugerirCorrecao(q).then((s) => {
+        const el = $("#ac-sug"); if (!s || !el || $("#ac-q").value !== q) return;
+        el.innerHTML = `Você quis dizer <button type="button" class="link-acao" id="ac-sug-ir">${esc(s)}</button>?`;
+        $("#ac-sug-ir").addEventListener("click", () => { $("#ac-q").value = s; $("#ac-ir").click(); });
+      });
+    }
   }
 
   // ======================================================= RESUMO DA SEMANA
@@ -5766,7 +5835,11 @@
   const informativosSTF = () => carregar("stf-informativos", (l) => { prepInfoSTF(l); l.idx = new Map(l.map((x) => [x.id, x])); return l; });
   const infoSTFIndice = () => carregar("stf-informativos-indice").catch(() => null);
   // Anos antigos (fora dos dois mais recentes), um arquivo por ano, lidos sob demanda.
-  const infoSTFAno = (ano) => carregar(`stf-informativos/${ano}`, prepInfoSTF).then(async (l) => { const r = await informativosSTF(); for (const x of l) r.idx.set(x.id, x); return l; });
+  const infoSTFAno = (ano) => {
+    const k = `stf-informativos/${ano}`;
+    if (!D.cache[k]) D.cache[k] = infoSTFIndice().then((ix) => getJSONfixo(`data/${k}.json`, ix ? `${ix.antigos.at(-1)}:${ix.antigos.length}` : "0")).then((l) => (prepInfoSTF(l) || l)).catch((e) => { delete D.cache[k]; throw e; });
+    return D.cache[k].then(async (l) => { const r = await informativosSTF(); for (const x of l) r.idx.set(x.id, x); return l; });
+  };
   const URL_INFO_STF = (n) => `https://www.stf.jus.br/arquivo/informativo/documento/informativo${n}.htm`;
   const URL_PROC_STF = (inc) => `https://portal.stf.jus.br/processos/detalhe.asp?incidente=${inc}`;
   const nomeMin = (r) => (r || "").replace(/^Minist[ra]o?\s+/i, "").replace(/^Ministra\s+/i, "");
@@ -6081,14 +6154,14 @@
     // Edições antigas são carregadas por ano, só quando a consulta exige.
     const carregarAnos = async (lst, tk) => {
       const faltam = lst.filter((a) => !carregados.has(a));
+      if (!faltam.length) return true;
       let k = 0;
-      for (const a of faltam) {
-        const el = $("#is-info"); if (!el) return false; // o usuário saiu da tela
-        el.innerHTML = `Carregando edições antigas do Informativo (${a})… ${Math.round((k++ / faltam.length) * 100)}%`;
+      if ($("#is-info")) $("#is-info").innerHTML = "Carregando edições antigas do Informativo…";
+      await emParalelo(faltam, async (a) => {
         try { const la = await infoSTFAno(a); if (!carregados.has(a)) { carregados.add(a); todas.push(...la); } } catch { carregados.add(a); }
-        if (tk !== tokenIs) return false;
-      }
-      return true;
+        k++; if (tk === tokenIs && $("#is-info")) $("#is-info").innerHTML = `Carregando edições antigas do Informativo… ${Math.round((k / faltam.length) * 100)}%`;
+      });
+      return tk === tokenIs && !!$("#is-info");
     };
     const notasEd = (n) => notasDe.get(n) || todas.filter((x) => x.n === n).sort((a, b) => +a.id.split("-")[1] - +b.id.split("-")[1]);
     const linhaEd = (n) => {

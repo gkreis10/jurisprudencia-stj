@@ -410,6 +410,7 @@
     limparSessao();
     // Os dados salvos ficam na conta; neste navegador são apagados, para a próxima pessoa não os ver.
     for (const k of [DADOS, DONO, PEND, SINC]) ls.del(k);
+    try { await caches.delete("radar-fixos"); } catch { /* sem Cache Storage */ }
     location.reload();
   }
 

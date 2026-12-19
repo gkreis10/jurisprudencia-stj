@@ -30,9 +30,9 @@
   --real: #fde68a;
   --tese-bg: #f1f5ff;
   --tese-borda: #9fb6ee;
-  --sombra-1: 0 1px 2px rgba(16, 24, 40, .05);
-  --sombra-2: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06);
-  --sombra-3: 0 12px 40px rgba(16, 24, 40, .18);
+  --sombra-1: 0 1px 2px rgba(16, 24, 40, .04), 0 2px 6px rgba(16, 24, 40, .025);
+  --sombra-2: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 8px rgba(16, 24, 40, .04), 0 12px 24px rgba(16, 24, 40, .05);
+  --sombra-3: 0 2px 4px rgba(16, 24, 40, .05), 0 8px 16px rgba(16, 24, 40, .08), 0 24px 48px rgba(16, 24, 40, .14);
   --raio: 14px;
   --raio-s: 10px;
   --ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -1637,12 +1637,12 @@ mark { background: var(--real); color: var(--tx); box-shadow: inset 0 -2px 0 rgb
 .sv-sec h3 { margin: 0; font: 700 15px/1.3 var(--ui); color: var(--tx); }
 .sv-sec .n { font-size: 13px; color: var(--tx-3); }
 /* Ementa: indexação em letra de interface, trecho de abertura e corpo estruturado */
-.verb-top { margin: 0; font: 500 14px/1.5 var(--ui); color: var(--tx-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.verb-top { margin: 0; font: 600 16.5px/1.5 var(--serif); color: var(--tx); max-width: 84ch; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .verb-top-g { -webkit-line-clamp: unset; display: block; margin-bottom: 6px; }
-.em-trecho { margin: 8px 0 0; font: 16px/1.6 var(--serif); color: var(--tx); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 96ch; }
+.em-trecho { margin: 6px 0 0; font: 14.5px/1.6 var(--serif); color: var(--tx-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 84ch; }
 .item.em-aberta .em-trecho { display: none; }
 .item.em-aberta .verb-top { -webkit-line-clamp: unset; display: block; }
-.ementa { font: 15.5px/1.62 var(--serif); color: var(--tx); max-width: 96ch; padding-top: 8px; }
+.ementa { font: 15px/1.62 var(--serif); color: var(--tx); max-width: 84ch; padding-top: 8px; }
 .ementa .em-sec { margin: 16px 0 6px; font: 650 13px/1.3 var(--ui); color: var(--tx-3); }
 .ementa .em-sec:first-child { margin-top: 4px; }
 .ementa .em-p { margin: 0 0 8px; overflow-wrap: anywhere; }
@@ -1681,3 +1681,23 @@ p, .em-trecho, .ementa .em-p span { text-wrap: pretty; }
 /* Celular: nada rola para os lados; a gaveta usa a altura visível real */
 html, body { overflow-x: clip; }
 
+
+/* ========== POLIMENTO 2 (dez/2026): hierarquia do acórdão, esqueleto, cascata, sugestão ========== */
+@media (max-width: 640px) { .verb-top { font-size: 15.5px; } .em-trecho { font-size: 14px; } }
+.verb-top-g { font-size: 17px; }
+/* Esqueleto no formato do cartão de acórdão. */
+.item.esq { list-style: none; padding: 18px 20px; display: grid; gap: 10px; }
+.item.esq i { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--linha) 0%, var(--linha-2) 50%, var(--linha) 100%) 0 0 / 200% 100%; animation: esq-brilho 1.4s ease-in-out infinite; }
+.item.esq i:first-child { height: 14px; }
+@keyframes esq-brilho { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+/* Resultados entram em cascata (só os primeiros, uma vez por busca). */
+.lista.cascata > li:nth-child(-n+8) { animation: entra 260ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.lista.cascata > li:nth-child(2) { animation-delay: 40ms; } .lista.cascata > li:nth-child(3) { animation-delay: 80ms; }
+.lista.cascata > li:nth-child(4) { animation-delay: 120ms; } .lista.cascata > li:nth-child(5) { animation-delay: 160ms; }
+.lista.cascata > li:nth-child(6) { animation-delay: 200ms; } .lista.cascata > li:nth-child(7) { animation-delay: 240ms; }
+.lista.cascata > li:nth-child(8) { animation-delay: 280ms; }
+.sugestao { margin: 0; font: 15px/1.5 var(--ui); color: var(--tx-2); }
+.sugestao .link-acao { font-size: 15px; font-weight: 650; }
+.carregando-bg { display: inline-flex; align-items: center; gap: 6px; }
+.carregando-bg .spinner { width: 12px; height: 12px; }
+@media (prefers-reduced-motion: reduce) { .item.esq i { animation: none; } .lista.cascata > li { animation: none !important; } }
