@@ -1848,12 +1848,10 @@ form.sv-nova.sv-pasta-card input { flex: 1; min-width: 0; }
 .sv-compacto .salvo-org .sv-aval button:not([aria-pressed="true"]) { display: none; }
 .sv-compacto .salvo-org .sv-anotar { display: none; }
 /* Resumo da semana como os Destaques: o item vem fechado, só com o título */
-.ncard-sem:not(.aberta) > :not(.nota-cab):not(.nota-datas):not(.nota-tema) { display: none; }
-.ncard-sem .nota-tema button { display: flex; width: 100%; align-items: flex-start; gap: 10px; text-align: left; }
-.ncard-sem .nota-tema button::after { content: ""; flex: none; width: 7px; height: 7px; margin: 8px 4px 0 auto; border-right: 2px solid var(--tx-3); border-bottom: 2px solid var(--tx-3); transform: rotate(45deg); transition: transform 200ms var(--ease-out); }
-.ncard-sem.aberta .nota-tema button::after { transform: rotate(-135deg); margin-top: 11px; }
-.ncard-sem:not(.aberta) { padding-bottom: 14px; }
-@media (prefers-reduced-motion: reduce) { .ncard-sem .nota-tema button::after { transition: none; } }
 .ncard-sem .sem-tit { flex: 1; min-width: 0; }
-.ncard-sem:not(.aberta) .sem-tit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.ncard-sem:not(.aberta) .nota-tema { font-size: 15.5px; margin-bottom: 0; }
+/* Resumo da semana: notas do Informativo enxutas — título numa linha, a tese à vista */
+.sem-inf .nota-tema button { text-align: left; }
+.sem-inf:not(.aberta) .nota-tema { font-size: 14px; font-weight: 600; color: var(--tx-2); margin-bottom: 6px; }
+.sem-inf:not(.aberta) .sem-tit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.sem-inf:not(.aberta) .nota-vinc { display: none; }
+.sem-inf:not(.aberta) .nota-tese.curta { max-height: 6.4em; }

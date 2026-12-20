@@ -920,7 +920,7 @@
     for (const x of l) x._b = norm(`${x.p} ${x.pet || ""} ${x.rel || ""} ${(x.adv || []).map((a) => a.join(" ")).join(" ")}`);
     return l;
   });
-  const destaques = () => carregar("destaques");
+  const destaques = () => carregar("destaques", (l) => (Array.isArray(l) ? l.filter((x) => !semMerito(x)) : l));
   const prepInfo = (x) => { if (x.an && x.tema) x.tema = frase(x.tema); x._n = norm(`${x.tema} ${x.t} ${x.ramo || ""} ${x.proc || ""} ${x.sec || ""}`); return x; };
   const informativos = () => carregar("informativos", (l) => { l.forEach(prepInfo); l.idx = new Map(l.map((x) => [x.id, x])); return l; });
   const infoIndice = () => carregar("informativos/indice");
@@ -952,7 +952,7 @@
   const teorInfo = (x) => carregar(`informativos/teor-${(x?.d || "").slice(0, 4) || "0000"}`).catch(() => carregar("informativos-teor"));
   const URL_INFO = (ed) => `https://processo.stj.jus.br/jurisprudencia/externo/informativo/?acao=pesquisarumaedicao&livre=%27${String(ed).padStart(4, "0")}%27.cod.`;
   const sumulas = () => carregar("sumulas", (l) => { for (const x of l) { x._n = norm(`${x.t} ${x.ass || ""} ${x.ramo || ""} ${x.nota || ""}`); x._d = x.julg || x.pub || ""; } return l; });
-  const indice = () => carregar("indice", (l) => { for (const x of l) x._n = norm(`${x.h} ${x.tese || ""} ${x.tj || ""}`); return l; });
+  const indice = () => carregar("indice", (l) => { for (const x of l) { x._n = norm(`${x.h} ${x.tese || ""} ${x.tj || ""}`); semMerito(x); } return l; });
   // Ementas extraídas do texto integral dos acórdãos do mês (só parte deles vem com texto).
   const ementasMes = () => carregar("radar-ementas").catch(() => ({}));
   const djen = () => carregar("radar", (l) => { for (const x of l) x._p = norm(`${x.p} ${x.r || ""}`); return l; });
@@ -983,10 +983,17 @@
     if (!KB_SHARD) { KB_SHARD = new Map(); for (const x of D.man.meses) for (const [o, v] of Object.entries(x.orgaos)) KB_SHARD.set(`${x.m}/${o}`, v.kb || 0); }
     return KB_SHARD.get(k) || 300;
   };
+  // Mesma regra do script de coleta (pontuar): recurso não conhecido ou dissídio não demonstrado, sem tese, não é destaque.
+  const RE_SEM_MERITO = /nao conhecid|dissidio (?:jurisprudencial )?nao (?:demonstrado|comprovado|configurado)|sumula (?:n\.? ?)?(?:168|315)\b/;
+  function semMerito(x) {
+    if (!x || x.tese || typeof x.s !== "number" || x.s <= 4) return false;
+    if (!RE_SEM_MERITO.test(norm(`${x.em || ""} ${x.h || ""}`).slice(-700))) return false;
+    x.s = 4; return true;
+  }
   function shard(mes, slug) {
     const k = `${mes}/${slug}`;
     if (D.shards.has(k)) { const v = D.shards.get(k); D.shards.delete(k); D.shards.set(k, v); return v; }
-    D.shards.set(k, getJSONgz(`data/acordaos/${mes}/${slug}.json`).catch((e) => { D.shards.delete(k); throw e; }));
+    D.shards.set(k, getJSONgz(`data/acordaos/${mes}/${slug}.json`).then((l) => { (l || []).forEach(semMerito); return l; }).catch((e) => { D.shards.delete(k); throw e; }));
     let kb = 0; for (const x of D.shards.keys()) kb += kbShard(x);
     while (kb > LIM_SHARDS_KB && D.shards.size > 1) { const x = D.shards.keys().next().value; kb -= kbShard(x); D.shards.delete(x); }
     return D.shards.get(k);
@@ -5121,7 +5128,7 @@
           if (ordem !== "rel" && res.length >= MAX_RES) { cortado = true; break; }
           const [m, o] = pares[i++]; mesAt = m;
           let l = [];
-          try { l = D.shards.has(`${m}/${o}`) ? await shard(m, o) : await getJSONgz(`data/acordaos/${m}/${o}.json`, ctrl.signal); } catch { if (!ctrl.signal.aborted && tk === AC.token) falhas++; }
+          try { l = D.shards.has(`${m}/${o}`) ? await shard(m, o) : await getJSONgz(`data/acordaos/${m}/${o}.json`, ctrl.signal); (l || []).forEach(semMerito); } catch { if (!ctrl.signal.aborted && tk === AC.token) falhas++; }
           if (tk !== AC.token) return;
           consumir(l); feitos++;
           if (feitos % 10 === 0 || Date.now() - tInfo > 1000) mostrar();
@@ -5367,13 +5374,16 @@
       datas: "uma", rotData: "Qualquer dia da semana desejada", max: hoje, rotAtalhos: "Semanas recentes", vertical: true,
       get: () => ini, set: (v) => { location.hash = `#semana?s=${segundaDe(v)}${f.a ? `&a=${f.a}` : ""}${f.tp.length ? `&tp=${f.tp.join(",")}` : ""}${f.g !== "tipo" ? `&g=${f.g}` : ""}`; },
       opcoes: () => semanas.map((w) => ({ v: w, t: `${w === esta ? "Esta semana · " : ""}${intervalo(w)}`, n: contSem.get(w) })) }], () => {});
-    const linha = (it) => { const tp = TIPOS[it.tp], a = (it.ar || [])[0];
+    // Notas do Informativo (longas) vêm enxutas: título numa linha e a tese à vista, com "Continuar lendo" ali mesmo.
+    // Temas, súmulas e pautas aparecem inteiros, como antes.
+    const linha = (it) => { const tp = TIPOS[it.tp], a = (it.ar || [])[0], inf = it.tp === "info" || it.tp === "rinfo";
       const datas = (it.ds || []).filter(([, d]) => d).map(([r, d]) => `<span><b>${esc(r)}</b> ${fmtData(d)}</span>`).join("");
-      return `<li class="ncard ncard-sem" style="--h:${AREA_COR[a] ?? 222}"><div class="nota-cab"><span class="selo ${tp.cls}">${tp.selo}</span>${seloMat(it.ar, it.sa)}</div>
+      const longo = it.t.length > 280, mais = inf ? longo || it.k.length > 90 : longo;
+      return `<li class="ncard ncard-sem${inf ? " sem-inf" : ""}" style="--h:${AREA_COR[a] ?? 222}"><div class="nota-cab"><span class="selo ${tp.cls}">${tp.selo}</span>${seloMat(it.ar, it.sa)}</div>
         ${datas ? `<div class="nota-datas">${datas}</div>` : ""}
-        <h3 class="nota-tema"><button type="button" data-sem-abre aria-expanded="false"><span class="sem-tit">${esc(it.k)}</span></button></h3>
-        <div class="nota-tese${it.t.length > 280 ? " longa curta" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
-        ${it.t.length > 280 ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
+        <h3 class="nota-tema"><button type="button" ${inf ? 'data-sem-abre aria-expanded="false"' : `data-sem="${esc(it.ab)}"`}><span class="sem-tit">${esc(it.k)}</span></button></h3>
+        <div class="nota-tese${longo ? " longa curta" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
+        ${mais ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
         ${it.vinc?.length ? `<p class="nota-vinc">Os mesmos processos também estão ligados a ${it.vinc.map((v) => `<button type="button" class="link-acao" data-sem="${esc(v.ab)}">${esc(v.rot)}</button>`).join(", ")}</p>` : ""}
         <div class="nota-rodape"><span class="nota-proc">${esc(it.m)}</span><span class="dir"><button type="button" class="link-acao" data-sem="${esc(it.ab)}">Abrir ${ico("seta")}</button></span></div></li>`; };
     function desenhar() {
@@ -5405,9 +5415,9 @@
     $("#sem-corpo").addEventListener("click", async (e) => {
       // Como nos Destaques: o item vem fechado, só com o título; o clique abre o texto ali mesmo.
       const ab = e.target.closest("[data-sem-abre]");
-      if (ab) { const li = ab.closest(".ncard"); li.classList.toggle("aberta"); ab.setAttribute("aria-expanded", String(li.classList.contains("aberta"))); return; }
+      if (ab) { const li = ab.closest(".ncard"); li.classList.toggle("aberta"); ab.setAttribute("aria-expanded", String(li.classList.contains("aberta"))); const tt = li.querySelector(".nota-tese"), lb = li.querySelector("[data-sem-ler]"); tt?.classList.toggle("aberta", li.classList.contains("aberta")); if (lb) lb.textContent = li.classList.contains("aberta") ? "Recolher" : "Continuar lendo"; return; }
       const ler = e.target.closest("[data-sem-ler]");
-      if (ler) { const tt = ler.closest(".ncard").querySelector(".nota-tese"); tt.classList.toggle("aberta"); ler.textContent = tt.classList.contains("aberta") ? "Recolher" : "Continuar lendo"; return; }
+      if (ler) { const li = ler.closest(".ncard"), tt = li.querySelector(".nota-tese"); tt.classList.toggle("aberta"); li.classList.toggle("aberta", tt.classList.contains("aberta")); ler.textContent = tt.classList.contains("aberta") ? "Recolher" : "Continuar lendo"; return; }
       const b = e.target.closest("[data-sem]"); if (!b) return;
       const [k, v] = [b.dataset.sem.slice(0, 1), b.dataset.sem.slice(2)];
       if (k === "r") abrirTemaRG(+v);
