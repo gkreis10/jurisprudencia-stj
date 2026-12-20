@@ -3372,6 +3372,9 @@
       const meu = ++tk, txt = q.value.trim(); if (!txt) { res.innerHTML = ""; return; }
       const nq = norm(txt), num = +(/(\d{1,5})/.exec(txt.replace(/\./g, ""))?.[1] || 0);
       let toks = nq.split(/\s+/).filter((w) => w.length > 2 && !/^(tema|sumula|stj|stf|de|da|do)$/.test(w));
+      // Com número ("tema 1000"), o número não serve de palavra de busca: só o tema ou a súmula exata, e ela vem primeiro.
+      if (num) toks = toks.filter((w) => !/^[\d.]+$/.test(w));
+      const primeiro = (l) => [...l.filter((x) => x.n === num), ...l.filter((x) => x.n !== num)];
       const casa = (x) => toks.length && toks.every((w) => (x._n || "").includes(w));
       const pedeSum = /sumula/.test(nq), pedeTema = /tema/.test(nq) || (!pedeSum && num);
       const [t, rg, sm, smf, cp, cpf] = await Promise.all([
@@ -3379,10 +3382,10 @@
         comSTJ() ? sumulas().catch(() => []) : [], comSTF() ? sumulasSTF().catch(() => []) : [],
         comSTJ() ? composicao().catch(() => null) : null, comSTF() ? composicaoSTF().catch(() => null) : null]);
       if (meu !== tk) return;
-      const temasL = [...t.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x)).slice(0, 6).map((x) => linha(`data-br-tema="${esc(x.tp)}|${x.n}"`, `${esc(x.tp)} ${x.n}/STJ`, esc(cortarTxt(x.tese || x.q, 130)))),
-        ...rg.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x)).slice(0, 4).map((x) => linha(`data-br-tema="RG|${x.n}"`, `Tema ${x.n}/STF`, esc(cortarTxt(x.tese || x.q || x.t, 130))))];
-      const smL = [...sm.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x)).slice(0, 5).map((x) => linha(`data-br-sum="${x.n}"`, `Súmula ${x.n}/STJ`, esc(cortarTxt(x.t, 130)))),
-        ...smf.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x)).slice(0, 4).map((x) => linha(`data-br-sumf="${esc(x._k)}"`, `${esc(x._rot)}/STF`, esc(cortarTxt(x.t, 130))))];
+      const temasL = [...primeiro(t.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x))).slice(0, 6).map((x) => linha(`data-br-tema="${esc(x.tp)}|${x.n}"`, `${esc(x.tp)} ${x.n}/STJ`, esc(cortarTxt(x.tese || x.q, 130)))),
+        ...primeiro(rg.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x))).slice(0, 4).map((x) => linha(`data-br-tema="RG|${x.n}"`, `Tema ${x.n}/STF`, esc(cortarTxt(x.tese || x.q || x.t, 130))))];
+      const smL = [...primeiro(sm.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x))).slice(0, 5).map((x) => linha(`data-br-sum="${x.n}"`, `Súmula ${x.n}/STJ`, esc(cortarTxt(x.t, 130)))),
+        ...primeiro(smf.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x))).slice(0, 4).map((x) => linha(`data-br-sumf="${esc(x._k)}"`, `${esc(x._rot)}/STF`, esc(cortarTxt(x.t, 130))))];
       // Nada encontrado: tenta corrigir erros de digitação ("presrição" → "prescrição") pelo vocabulário da base.
       let corrigido = "";
       if (!temasL.length && !smL.length && toks.length && !num) {
