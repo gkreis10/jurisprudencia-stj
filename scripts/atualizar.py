@@ -231,7 +231,7 @@ def mes_menos(ano_mes: str, n: int) -> str:
 # --------------------------------------------------------------------------
 # Enriquecimento: área do direito e relevância
 # --------------------------------------------------------------------------
-ESQUEMA = 8  # aumente quando mudar o enriquecimento; os arquivos são refeitos sem novo download
+ESQUEMA = 9  # aumente quando mudar o enriquecimento; os arquivos são refeitos sem novo download
 
 
 def sem_acento(s: str) -> str:
@@ -501,6 +501,9 @@ def pontuar(r: dict) -> tuple[int, list[str]]:
     s -= min(sum(p for rx, p in ROTINA if rx.search(em)), 4)
     if re.search(r"recurso especial (parcialmente )?provido|recurso provido|ordem concedida", em[-400:]):
         s += 1
+    # Recurso não conhecido ou dissídio não demonstrado, sem tese: não há mérito; órgão e classe não bastam para destacar.
+    if not r.get("tese") and re.search(r"nao conhecid|dissidio (?:jurisprudencial )?nao (?:demonstrado|comprovado|configurado)|sumula (?:n\.? ?)?(?:168|315)(?:/stj|\b)", em[-600:]):
+        s = min(s, 4)
     return s, rz
 
 
