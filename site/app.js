@@ -5371,7 +5371,7 @@
       const datas = (it.ds || []).filter(([, d]) => d).map(([r, d]) => `<span><b>${esc(r)}</b> ${fmtData(d)}</span>`).join("");
       return `<li class="ncard ncard-sem" style="--h:${AREA_COR[a] ?? 222}"><div class="nota-cab"><span class="selo ${tp.cls}">${tp.selo}</span>${seloMat(it.ar, it.sa)}</div>
         ${datas ? `<div class="nota-datas">${datas}</div>` : ""}
-        <h3 class="nota-tema"><button type="button" data-sem-abre aria-expanded="false">${esc(it.k)}</button></h3>
+        <h3 class="nota-tema"><button type="button" data-sem-abre aria-expanded="false"><span class="sem-tit">${esc(it.k)}</span></button></h3>
         <div class="nota-tese${it.t.length > 280 ? " longa curta" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
         ${it.t.length > 280 ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
         ${it.vinc?.length ? `<p class="nota-vinc">Os mesmos processos também estão ligados a ${it.vinc.map((v) => `<button type="button" class="link-acao" data-sem="${esc(v.ab)}">${esc(v.rot)}</button>`).join(", ")}</p>` : ""}

@@ -1854,3 +1854,6 @@ form.sv-nova.sv-pasta-card input { flex: 1; min-width: 0; }
 .ncard-sem.aberta .nota-tema button::after { transform: rotate(-135deg); margin-top: 11px; }
 .ncard-sem:not(.aberta) { padding-bottom: 14px; }
 @media (prefers-reduced-motion: reduce) { .ncard-sem .nota-tema button::after { transition: none; } }
+.ncard-sem .sem-tit { flex: 1; min-width: 0; }
+.ncard-sem:not(.aberta) .sem-tit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ncard-sem:not(.aberta) .nota-tema { font-size: 15.5px; margin-bottom: 0; }
