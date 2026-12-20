@@ -153,6 +153,11 @@
     box.appendChild(el);
     el._t = setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 200); }, acao ? 6000 : 2400);
   }
+  // Menu "Mais": ações secundárias de uma ficha, para a fila de botões não pesar.
+  const maisAcoes = (itens) => (itens.trim() ? `<details class="mais-acoes"><summary class="btn btn-claro btn-peq">Mais <span class="mais-pontos" aria-hidden="true">···</span></summary><div class="mais-menu">${itens}</div></details>` : "");
+  document.addEventListener("click", (e) => { document.querySelectorAll("details.mais-acoes[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".mais-menu > *")) d.open = false; }); });
+  // Bloco de ficha que abre e fecha (Linha do tempo, Processos, Mais informações...).
+  const secaoFicha = (tit, html, aberto = false) => `<details class="ficha-sec"${aberto ? " open" : ""}><summary><h3>${tit}</h3></summary>${html}</details>`;
   async function copiar(txt, msg = "Copiado.") {
     try { await navigator.clipboard.writeText(txt); }
     catch {
@@ -1253,11 +1258,9 @@
       <div class="item-sel">${seloNivel(nivelAc(r.s ?? 0), r)}${motivos}${areas}</div>
       <div class="acoes" style="margin:4px 0 14px">
         <a class="btn btn-pri btn-peq" href="${URLS.inteiroTeor(r.reg, r.dj)}" target="_blank" rel="noopener">Inteiro teor oficial ${ico("externo")}</a>
-        <a class="btn btn-claro btn-peq" href="${URLS.processo(r.reg)}" target="_blank" rel="noopener" title="Consulta processual do STJ; as decisões, inclusive monocráticas anteriores a 2021, ficam na aba “Decisões”">Processo e decisões no STJ ${ico("externo")}</a>
         <button type="button" class="btn btn-claro btn-peq" id="ga-cit">${ico("copiar")} Copiar ementa e citação</button>
-        <button type="button" class="btn btn-claro btn-peq" id="ga-socit">${ico("citar")} Copiar só a citação</button>
         <button type="button" class="btn btn-claro btn-peq btn-salvar" id="ga-salvar" data-salvo-chave="a:${esc(r.id)}" aria-pressed="${salvo}">${ico("salvar")} ${salvo ? "Salvo" : "Salvar"}</button>
-        <button type="button" class="btn btn-claro btn-peq" id="ga-org">${ico("arquivo")} Pasta e avaliação</button>
+        ${maisAcoes(`<a class="btn btn-claro btn-peq" href="${URLS.processo(r.reg)}" target="_blank" rel="noopener" title="Consulta processual do STJ; as decisões, inclusive monocráticas anteriores a 2021, ficam na aba “Decisões”">Processo e decisões no STJ ${ico("externo")}</a><button type="button" class="btn btn-claro btn-peq" id="ga-socit">${ico("citar")} Copiar só a citação</button><button type="button" class="btn btn-claro btn-peq" id="ga-org">${ico("arquivo")} Pasta e avaliação</button>`)}
       </div>
       ${blocoTese(r, [])}
       <h3>Ementa</h3>
@@ -1265,12 +1268,12 @@
       ${ementaHTML(corpo)}
       ${linhaRefs(r.em)}
       ${mencoes.length ? `<div class="mencoes"><b>A ementa menciona</b>${mencoes.map((k) => `<p><span>${esc(MOTIVOS[k])}.</span> ${esc(MOTIVOS_DICA[k])}</p>`).join("")}<p class="nota">Marcas automáticas, pelas palavras da ementa; confira no texto.</p></div>` : ""}
-      ${extra ? `<h3>Dados do julgado</h3><dl class="dl">${extra}</dl>` : ""}`);
+      ${extra ? secaoFicha("Dados do julgado", `<dl class="dl">${extra}</dl>`) : ""}`);
     // Decisões monocráticas do mesmo processo (a que originou o agravo interno, por exemplo).
     monocraticasDe([digitos(r.n)]).then((l) => {
       const cb = classeBase(r.cl).toLowerCase(); l = l.filter((x) => x.cl.toLowerCase() === cb);
       if (!l.length || $("#gaveta").hidden || $("#gaveta-tit").textContent !== `${r.cl} ${fmtNumProc(r.n)}`) return;
-      $("#gaveta-corpo").insertAdjacentHTML("beforeend", `<h3>Decisões monocráticas neste processo</h3><p class="nota">Sem o texto; o número abre a decisão oficial no STJ.</p><ol class="lista">${l.slice(0, 20).map(cardMono).join("")}</ol>`);
+      $("#gaveta-corpo").insertAdjacentHTML("beforeend", secaoFicha(`Decisões monocráticas neste processo (${l.length})`, `<p class="nota">Sem o texto; o número abre a decisão oficial no STJ.</p><ol class="lista">${l.slice(0, 20).map(cardMono).join("")}</ol>`));
     }).catch(() => {});
     $("#ga-cit").addEventListener("click", () => copiar(`${r.em}\n${citacao(r)}`, "Ementa e citação copiadas."));
     $("#ga-socit").addEventListener("click", () => copiar(citacao(r), "Citação copiada."));
@@ -1628,20 +1631,16 @@
       ${x.q ? `<h3>Questão submetida</h3><p class="texto-serif">${esc(x.q)}</p>` : ""}
       ${x.tese ? `<div class="tese"><b>Tese firmada</b>${esc(x.tese)}</div>` : ""}
       <div class="acoes" style="margin-top:14px">
-        <a class="btn btn-claro btn-peq" href="${URLS.tema(tp, n)}" target="_blank" rel="noopener">Página oficial ${ico("externo")}</a>
-        <a class="btn btn-claro btn-peq" href="#pesquisa?q=tema:${n}&p=u12&r=0" data-fechar>Acórdãos que citam</a>
-        <button type="button" class="btn btn-claro btn-peq" id="g-radar">${ico("radar")} Acompanhar</button>
         ${x.tese ? `<button type="button" class="btn btn-claro btn-peq" id="g-cit">${ico("copiar")} Copiar tese e citação</button>` : x.q ? `<button type="button" class="btn btn-claro btn-peq" id="g-cit">${ico("copiar")} Copiar questão e citação</button>` : ""}
-        <button type="button" class="btn btn-claro btn-peq" id="g-socit">${ico("citar")} Copiar só a citação</button>
-        ${botaoComparar(tp, n)}
+        <button type="button" class="btn btn-claro btn-peq" id="g-radar">${ico("radar")} Acompanhar</button>
         <button type="button" class="btn btn-claro btn-peq btn-salvar" id="g-salvar" data-salvo-chave="t:${esc(tp)}-${esc(n)}" aria-pressed="${salvo}">${ico("salvar")} ${salvo ? "Salvo" : "Salvar"}</button>
+        ${maisAcoes(`<a class="btn btn-claro btn-peq" href="${URLS.tema(tp, n)}" target="_blank" rel="noopener">Página oficial ${ico("externo")}</a><a class="btn btn-claro btn-peq" href="#pesquisa?q=tema:${n}&p=u12&r=0" data-fechar>Acórdãos que citam</a><button type="button" class="btn btn-claro btn-peq" id="g-socit">${ico("citar")} Copiar só a citação</button>${botaoComparar(tp, n)}`)}
       </div>
-      <h3>Linha do tempo</h3>
-      ${marcos.length ? `<ol class="tl">${marcos.map((m) => `<li class="${m.cls}"><div class="d">${fmtData(m.d)}${m.d > hojeISO() ? " (futuro)" : ""}</div><div class="t">${esc(m.t)}</div></li>`).join("")}</ol>` : `<p class="nota">Sem datas registradas.</p>`}
-      ${procs.length ? `<h3>Processos vinculados (${procs.length})</h3><div class="tabela-wrap"><table class="tabela"><thead><tr><th>Processo</th><th>Origem</th><th>Relator(a)</th></tr></thead><tbody>
+      ${secaoFicha("Linha do tempo", marcos.length ? `<ol class="tl">${marcos.map((m) => `<li class="${m.cls}"><div class="d">${fmtData(m.d)}${m.d > hojeISO() ? " (futuro)" : ""}</div><div class="t">${esc(m.t)}</div></li>`).join("")}</ol>` : `<p class="nota">Sem datas registradas.</p>`, true)}
+      ${procs.length ? secaoFicha(`Processos vinculados (${procs.length})`, `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Processo</th><th>Origem</th><th>Relator(a)</th></tr></thead><tbody>
         ${procs.slice(0, 40).map((p) => `<tr><td class="num">${procLink("STJ", p.p)}${p.lc ? ` <span class="selo pri">Leading case</span>` : ""}</td><td>${esc(p.trib || "")}${p.uf ? ` · ${esc(p.uf)}` : ""}</td><td>${esc(titulo(p.rel || ""))}</td></tr>`).join("")}
-      </tbody></table></div>` : ""}
-      ${det ? `<h3>Mais informações</h3><dl class="dl">${det}</dl>` : ""}`;
+      </tbody></table></div>`) : ""}
+      ${det ? secaoFicha("Mais informações", `<dl class="dl">${det}</dl>`) : ""}`;
     abrirGaveta(`${tp === "Tema" ? "Tema repetitivo" : tp} · ${x.org || "STJ"}`, `${tp} ${n}`, html);
     $("#g-radar").addEventListener("click", () => { adicionarTermo(tp === "Tema" ? `tema ${n}` : String(n)); });
     $("#g-cit")?.addEventListener("click", () => (x.tese ? copiar(`${teseParaPeca(x.tese)}\n${refTemaSTJ(x, procs)}`, "Tese e citação copiadas.") : copiar(`Questão submetida: ${x.q}\n${refTemaSTJ(x, procs)}`, "Questão e citação copiadas.")));
@@ -1682,18 +1681,14 @@
       ${x.tese ? `<div class="tese"><b>Tese fixada</b>${esc(x.tese)}</div>` : x.dtese ? `<p class="nota">Julgado em ${fmtData(x.dtese)}; a tese ainda não aparece na página oficial do STF.</p>` : x.rgs === "sim" ? `<p class="nota">Repercussão geral reconhecida; o mérito ainda não foi julgado.</p>` : ""}
       ${x.desc ? `<h3>Descrição</h3><p class="texto-serif">${esc(x.desc)}</p>` : ""}
       <div class="acoes" style="margin-top:14px">
-        <a class="btn btn-claro btn-peq" href="${URL_STF.tema(n)}" target="_blank" rel="noopener">Página oficial ${ico("externo")}</a>
-        ${x.lc ? `<button type="button" class="btn btn-claro btn-peq" data-proc="STF|${esc(x.lc)}" title="O que o site tem sobre o leading case: pautas, Informativo e outros temas">Leading case: ${esc(x.lc)} ${ico("seta")}</button>` : ""}
         ${x.tese ? `<button type="button" class="btn btn-claro btn-peq" id="grg-copiar">${ico("copiar")} Copiar tese e citação</button>` : x.q ? `<button type="button" class="btn btn-claro btn-peq" id="grg-copiar">${ico("copiar")} Copiar questão e citação</button>` : ""}
-        <button type="button" class="btn btn-claro btn-peq" id="grg-socit">${ico("citar")} Copiar só a citação</button>
-        ${botaoComparar("RG", n)}
         <button type="button" class="btn btn-claro btn-peq btn-salvar" id="grg-salvar" data-salvo-chave="${chave}" aria-pressed="${salvo}">${ico("salvar")} ${salvo ? "Salvo" : "Salvar"}</button>
+        ${maisAcoes(`<a class="btn btn-claro btn-peq" href="${URL_STF.tema(n)}" target="_blank" rel="noopener">Página oficial ${ico("externo")}</a>${x.lc ? `<button type="button" class="btn btn-claro btn-peq" data-proc="STF|${esc(x.lc)}" title="O que o site tem sobre o leading case: pautas, Informativo e outros temas">Leading case: ${esc(x.lc)} ${ico("seta")}</button>` : ""}<button type="button" class="btn btn-claro btn-peq" id="grg-socit">${ico("citar")} Copiar só a citação</button>${botaoComparar("RG", n)}`)}
       </div>
-      <h3>Linha do tempo</h3>
-      ${marcos.length ? `<ol class="tl">${marcos.map((m) => `<li class="${m.cls}"><div class="d">${fmtData(m.d)}</div><div class="t">${m.th || esc(m.t)}</div></li>`).join("")}</ol>` : `<p class="nota">Sem datas registradas.</p>`}
+      ${secaoFicha("Linha do tempo", marcos.length ? `<ol class="tl">${marcos.map((m) => `<li class="${m.cls}"><div class="d">${fmtData(m.d)}</div><div class="t">${m.th || esc(m.t)}</div></li>`).join("")}</ol>` : `<p class="nota">Sem datas registradas.</p>`, true)}
       ${noSTJ.length ? `<h3>No STJ</h3><div class="lista-rel">${noSTJ.map((t) => `<p><button type="button" class="link-acao" data-tema-direto="${esc(t.tp)}|${t.n}">${esc(t.tp)} ${t.n}/STJ</button> · ${esc(t.sit)}</p>`).join("")}</div>` : ""}
       ${sumRel.length ? `<h3>Súmulas relacionadas</h3><div class="lista-rel">${sumRel.map((s) => `<p><button type="button" class="link-acao" data-sum-stf="${esc(s._k)}">${esc(s._rot)}/STF</button>${s._canc ? ` · ${esc(s.sit)}` : ""}</p>`).join("")}</div>` : ""}
-      ${det ? `<h3>Mais informações</h3><dl class="dl">${det}</dl>` : ""}
+      ${det ? secaoFicha("Mais informações", `<dl class="dl">${det}</dl>`) : ""}
       <p class="nota" style="margin-top:14px">Dados da lista oficial de temas de repercussão geral do STF.</p>`);
     $("#grg-copiar")?.addEventListener("click", () => (x.tese ? copiar(`${teseParaPeca(x.tese)}\n${refTemaRG(x)}`, "Tese e citação copiadas.") : copiar(`Questão: ${x.q}\n${refTemaRG(x)}`, "Questão e citação copiadas.")));
     $("#grg-socit").addEventListener("click", () => copiar(refTemaRG(x), "Citação copiada."));
@@ -3337,17 +3332,31 @@
   // ================================================================ BUSCA RÁPIDA
   // O campo "Pesquisar" do topo procura de uma vez em temas, súmulas e ministros e oferece levar
   // o termo à pesquisa de acórdãos ou de precedentes.
+  // Busca rápida: a lupa do topo se abre num campo, e os resultados aparecem logo abaixo, sem sair da tela.
   function buscaRapida() {
-    abrirGaveta("Pesquisar", "Busca rápida", `
-      <form class="br-form" id="br-f" role="search"><input type="search" id="br-q" placeholder="Tema 1234, Súmula 7, ministro ou assunto" autocomplete="off" aria-label="O que procurar"></form>
-      <div id="br-res" class="br-res" aria-live="polite"><p class="nota">Digite um número de tema ou de súmula, o nome de um ministro ou um assunto.</p></div>`);
+    if ($("#br-pop")) { $("#br-q")?.focus(); return; }
+    const bt = $("#topo-busca"), rc = bt.getBoundingClientRect();
+    const pop = document.createElement("div"); pop.id = "br-pop"; pop.className = "br-pop";
+    pop.style.setProperty("--br-top", `${Math.max(8, rc.top)}px`); pop.style.setProperty("--br-dir", `${Math.max(8, innerWidth - rc.right)}px`);
+    pop.innerHTML = `<form class="br-campo" id="br-f" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input type="search" id="br-q" placeholder="Tema 1234, Súmula 7, ministro ou assunto" autocomplete="off" aria-label="O que procurar"><button type="button" class="btn-ico" id="br-fechar" aria-label="Fechar a busca">${ico("x")}</button></form>
+      <div id="br-res" class="br-res" aria-live="polite"></div>`;
+    document.body.appendChild(pop); bt.setAttribute("aria-expanded", "true"); document.body.classList.add("br-aberta");
     const q = $("#br-q"), res = $("#br-res");
-    setTimeout(() => q.focus(), 60);
+    const fechar = () => {
+      document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla, true);
+      bt.setAttribute("aria-expanded", "false"); document.body.classList.remove("br-aberta");
+      pop.classList.add("sai"); setTimeout(() => pop.remove(), 160);
+    };
+    const fora = (e) => { if (!pop.contains(e.target) && !e.target.closest("#topo-busca")) fechar(); };
+    const tecla = (e) => { if (e.key === "Escape") { e.preventDefault(); fechar(); bt.focus(); } };
+    document.addEventListener("pointerdown", fora, true); document.addEventListener("keydown", tecla, true);
+    $("#br-fechar").addEventListener("click", () => { fechar(); bt.focus(); });
+    q.focus();
     let tk = 0, tm = null;
     const linha = (attr, tit, sub) => `<li><button type="button" class="br-it" ${attr}><b>${tit}</b>${sub ? `<span>${sub}</span>` : ""}</button></li>`;
     const grupo = (tit, l) => l.length ? `<h3>${tit}</h3><ul class="br-lista">${l.join("")}</ul>` : "";
     async function procurar() {
-      const meu = ++tk, txt = q.value.trim(); if (!txt) { res.innerHTML = '<p class="nota">Digite um número de tema ou de súmula, o nome de um ministro ou um assunto.</p>'; return; }
+      const meu = ++tk, txt = q.value.trim(); if (!txt) { res.innerHTML = ""; return; }
       const nq = norm(txt), num = +(/(\d{1,5})/.exec(txt.replace(/\./g, ""))?.[1] || 0);
       let toks = nq.split(/\s+/).filter((w) => w.length > 2 && !/^(tema|sumula|stj|stf|de|da|do)$/.test(w));
       const casa = (x) => toks.length && toks.every((w) => (x._n || "").includes(w));
@@ -3394,12 +3403,13 @@
     res.addEventListener("click", (e) => {
       const b = e.target.closest(".br-it"); if (!b) return;
       const d = b.dataset, txt = q.value.trim();
+      fechar();
       if (d.brTema) { const [tp, n] = d.brTema.split("|"); abrirTema(tp, +n); }
       else if (d.brSum) abrirSumula(+d.brSum);
       else if (d.brSumf) abrirSumulaSTF(d.brSumf);
       else if (d.brMin) abrirMinistro(d.brMin);
       else if (d.brMinf) abrirMinistroSTF(d.brMinf);
-      else if (d.brIr) { fecharGaveta(); location.hash = `#${d.brIr}?q=${encodeURIComponent(txt)}`; }
+      else if (d.brIr) location.hash = `#${d.brIr}?q=${encodeURIComponent(txt)}`;
     });
   }
   // Cartões provisórios no formato do resultado, enquanto a busca não traz o primeiro acórdão.
@@ -3598,7 +3608,7 @@
     });
     ligarCarrossel(main);
     { const hq = $("#hero-q"); if (hq && matchMedia("(min-width: 700px)").matches) hq.placeholder = trib() === "stf" ? "Assunto ou “tema 69” da repercussão geral" : "Assunto, “tema 1234” ou número do processo"; }
-    $("#hero-f").addEventListener("submit", (e) => {
+    $("#hero-f")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const q = $("#hero-q").value.trim(); if (!q) return;
       const tm = /^tema\s*:?\s*(\d+)/i.exec(q);
@@ -3645,18 +3655,14 @@
     slidesJ = intercalar(notsJ, notsF, slidesJ);
     slidesJ = aplicarFundos(slidesJ.slice(0, 8), await fundosP);
     main.innerHTML = `
-      <section class="hero">
-        <p class="sobretitulo">${fmtDiaL(hoje)}</p>
-        <h2>O que mudou no STJ?</h2>
-        <a class="btn-feed" href="#atualize" id="pn-feed">${ico("raio")}<span><b>Novidades para ler</b><small>Leitura rápida, uma tese por vez</small></span>${ico("seta")}</a>
-        <form class="hero-busca" id="hero-f" role="search">
-          <input id="hero-q" type="search" placeholder="Assunto ou “tema 1234”" aria-label="Pesquisar por assunto, número de tema ou número do processo">
-          <button class="btn btn-pri" type="submit" aria-label="Pesquisar">${ico("pesquisa")}<span class="so-largo">Pesquisar</span></button>
-        </form>
-      </section>
-      ${avisoColetaSTF()}
-      ${carrosselHTML(slidesJ)}
-      <div class="stats">
+      <section class="hero hero-v2">
+        <div class="hero-txt">
+          <p class="sobretitulo">${fmtDiaL(hoje)}</p>
+          <h2>O que mudou no STJ</h2>
+          <p class="hero-sub">Repetitivos, pautas, destaques e o seu radar, reunidos numa só tela.</p>
+          <a class="btn-feed" href="#atualize" id="pn-feed">${ico("raio")}<span><b>Novidades para ler</b><small>Leitura rápida, uma tese por vez</small></span>${ico("seta")}</a>
+        </div>
+      <div class="stats hero-kpis">
         <button type="button" class="stat" data-pn="rep">
           <span class="stat-ico ico-verde">${ico("repetitivos")}</span><span><b>${fmtInt(ev7.length)}</b><span>movimentações em repetitivos (7 dias)</span></span></button>
         <button type="button" class="stat" data-pn="pau">
@@ -3666,6 +3672,9 @@
         <button type="button" class="stat" data-pn="rad">
           <span class="stat-ico ico-lar">${ico("radar")}</span><span><b id="pn-rad-n">${configurado ? "…" : "—"}</b><span>${configurado ? "novidades no seu radar" : "configure o seu radar"}</span></span></button>
       </div>
+      </section>
+      ${avisoColetaSTF()}
+      ${carrosselHTML(slidesJ)}
       <section class="secao painel-abas">
         <div class="secao-cab"><div class="segmentos" role="tablist" id="pn-abas">${abas.map(([k, l, n]) => `<button type="button" role="tab" data-pn="${k}" aria-selected="${k === abaIni}">${l}${k === "rad" && n ? ` <span class="n">${n > 99 ? "99+" : n}</span>` : ""}</button>`).join("")}</div>
           <a class="link-acao" id="pn-ver" href="#repetitivos?s=mov">Ver todos ${ico("seta")}</a></div>
@@ -3712,7 +3721,7 @@
     })();
     ligarCarrossel(main); fotosCarSTJ(main, slidesJ);
     { const hq = $("#hero-q"); if (hq && matchMedia("(min-width: 700px)").matches) hq.placeholder = trib() === "stf" ? "Assunto ou “tema 69” da repercussão geral" : "Assunto, “tema 1234” ou número do processo"; }
-    $("#hero-f").addEventListener("submit", (e) => {
+    $("#hero-f")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const q = $("#hero-q").value.trim(); if (!q) return;
       const tm = /^tema\s*:?\s*(\d+)$/i.exec(q);
@@ -4222,7 +4231,7 @@
         return { k, x, tp, o, li, ar, ref, txt: norm(`${tituloSalvo(x, k)} ${extra} ${x.nota || ""} ${(x.pastas || []).join(" ")}`) };
       }).filter((i) => i.li);
     };
-    const naPasta = (i) => !SV.pasta || (SV.pasta === "_sem" ? !(i.x.pastas || []).length : (i.x.pastas || []).includes(SV.pasta));
+    const naPasta = (i) => !SV.pasta || SV.pasta === "_todos" || (SV.pasta === "_sem" ? !(i.x.pastas || []).length : (i.x.pastas || []).includes(SV.pasta));
     const passa = (i, ignora = "") => naPasta(i)
       && (ignora === "tp" || !SV.tp || i.tp === SV.tp)
       && (ignora === "aval" || !SV.aval || (i.x.aval || "_") === SV.aval)
@@ -4235,14 +4244,17 @@
     const agrupar = () => !SV.tp && !SV.q;
     const visiveis = () => itens.filter((i) => passa(i)).sort((a, b) => (agrupar() ? (GRUPO_SV[a.tp] ?? 1) - (GRUPO_SV[b.tp] ?? 1) : 0)
       || (SV.ord === "data" ? dataSalvo(b.x).localeCompare(dataSalvo(a.x)) : (b.x.salvoEm || "").localeCompare(a.x.salvoEm || "")));
-    const nomePasta = () => (SV.pasta === "_sem" ? "Sem pasta" : SV.pasta || "Todos os salvos");
+    const nomePasta = () => (SV.pasta === "_sem" ? "Sem pasta" : SV.pasta === "_todos" ? "Todos os itens" : SV.pasta || "Todos os salvos");
+    // Sem filtro, a página inicial dos Salvos mostra as pastas (como pastas mesmo) e, à parte, os itens que não estão em nenhuma.
+    const visaoPastas = () => !SV.pasta && !SV.tp && !SV.aval && !SV.ar && !SV.q && !SV.mud && pastas().length > 0;
+    const ROT_TP_SV = { a: ["acórdão", "acórdãos"], d: ["acórdão", "acórdãos"], t: ["precedente", "precedentes"], s: ["súmula", "súmulas"], j: ["tese", "teses"], i: ["nota", "notas"], p: ["pauta", "pautas"] };
 
     function desenharLado() {
       const cont = (f) => itens.filter(f).length;
       const btn = (attr, val, icone, rot, n, atual) => `<button type="button" class="sv-it" ${attr}="${esc(val)}"${atual ? ' aria-current="true"' : ""}>${ico(icone)}<span class="sv-rot">${esc(rot)}</span><span class="n">${fmtInt(n)}</span></button>`;
       const ps = [...pastas()].sort((a, b) => a.localeCompare(b, "pt-BR"));
       lado.innerHTML = `<nav class="sv-nav">
-          ${btn("data-sv-pasta", "", "salvar", "Todos os salvos", itens.length, !SV.pasta)}
+          ${btn("data-sv-pasta", "", "salvar", "Todos os salvos", itens.length, !SV.pasta || SV.pasta === "_todos")}
           ${btn("data-sv-pasta", "_sem", "arquivo", "Sem pasta", cont((i) => !(i.x.pastas || []).length), SV.pasta === "_sem")}
           <div class="sv-grupo"><span>Pastas</span><button type="button" class="btn-ico" data-sv-nova title="Nova pasta" aria-label="Nova pasta">${ico("mais1")}</button></div>
           <form class="sv-nova" id="sv-nova" hidden><input placeholder="Nome da pasta" aria-label="Nome da nova pasta" maxlength="60"><button class="btn btn-pri btn-peq" type="submit">Criar</button></form>
@@ -4257,7 +4269,7 @@
     }
     function desenharCab() {
       const vis = visiveis();
-      const ehPasta = SV.pasta && SV.pasta !== "_sem";
+      const ehPasta = SV.pasta && SV.pasta !== "_sem" && SV.pasta !== "_todos";
       cab.innerHTML = `<div class="sv-cab">
           <div><h2>${esc(nomePasta())}</h2><p class="nota">${fmtInt(vis.length)} ${vis.length === 1 ? "item" : "itens"}${SV.tp || SV.aval || SV.ar || SV.q ? " no filtro" : ""}</p></div>
           <div class="acoes">
@@ -4302,9 +4314,25 @@
         $("#sv-pag", main).innerHTML = ""; return;
       }
       if (!vis.length) {
-        const pastaVazia = SV.pasta && SV.pasta !== "_sem" && !itens.some(naPasta);
+        const pastaVazia = SV.pasta && SV.pasta !== "_sem" && SV.pasta !== "_todos" && !itens.some(naPasta);
         lista.innerHTML = vazio(pastaVazia ? "pasta" : "filtro", pastaVazia ? "Pasta vazia" : "Nada neste filtro", pastaVazia ? "Em “Todos os salvos”, use “Colocar em pasta” no item desejado." : "Limpe a busca ou troque os filtros.", `<button type="button" class="btn btn-claro btn-peq" data-sv-limpar>${pastaVazia ? "Ver todos os salvos" : "Limpar filtros"}</button>`);
         $("#sv-pag", main).innerHTML = ""; return;
+      }
+      if (visaoPastas()) {
+        const ps = [...pastas()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+        const cards = ps.map((pn) => {
+          const its = itens.filter((i) => (i.x.pastas || []).includes(pn)), por = {};
+          its.forEach((i) => { const r = ROT_TP_SV[i.tp] || ROT_TP_SV.a; por[r[1]] = (por[r[1]] || 0) + 1; });
+          const det = Object.entries(por).map(([r, n]) => `${n} ${n === 1 ? Object.values(ROT_TP_SV).find((x) => x[1] === r)[0] : r}`).join(" · ");
+          return `<button type="button" class="sv-pasta-card" data-sv-pasta="${esc(pn)}"><span class="sv-pasta-ico">${ico("pasta")}</span><span class="sv-pasta-txt"><b>${esc(pn)}</b><span>${det || "Pasta vazia"}</span></span><span class="n">${fmtInt(its.length)}</span></button>`;
+        }).join("");
+        const soltos = vis.filter((i) => !(i.x.pastas || []).length);
+        lista.innerHTML = `<section class="sv-bloco"><div class="sv-bloco-cab"><h3>Pastas</h3><span class="n">${fmtInt(ps.length)}</span></div><div class="sv-pastas-grade">${cards}</div></section>
+          <section class="sv-bloco"><div class="sv-bloco-cab"><h3>Fora das pastas</h3><span class="n">${fmtInt(soltos.length)}</span><button type="button" class="link-acao dir" data-sv-pasta="_todos">Ver todos os itens numa lista ${ico("seta")}</button></div>
+          ${soltos.length ? `<ol class="lista" id="sv-ol">${pg.fatia(soltos).map((i) => i.li.replace(/<\/li>\s*$/, `${barra(i)}</li>`)).join("")}</ol>` : `<p class="nota">Todos os itens salvos estão em alguma pasta.</p>`}</section>`;
+        $("#sv-pag", main).innerHTML = soltos.length ? pg.html(soltos.length) : "";
+        if (soltos.length) ligarCards($("#sv-ol", lista));
+        return;
       }
       const dj = vis.some((i) => i.tp === "d") ? `<p class="nota" style="margin:0 0 8px">Os acórdãos salvos a partir do DJEN passam a exibir a ementa assim que o STJ divulgar o arquivo mensal.</p>` : "";
       let grupoAnt = -1;
@@ -5500,8 +5528,8 @@
       return `<li class="ncard ncard-sem" style="--h:${AREA_COR[a] ?? 222}"><div class="nota-cab"><span class="selo ${tp.cls}">${tp.selo}</span>${seloMat(it.ar, it.sa)}</div>
         ${datas ? `<div class="nota-datas">${datas}</div>` : ""}
         <h3 class="nota-tema"><button type="button" data-sem="${esc(it.ab)}">${esc(it.k)}</button></h3>
-        <div class="nota-tese${it.t.length > 600 ? " longa" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
-        ${it.t.length > 600 ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
+        <div class="nota-tese${it.t.length > 280 ? " longa curta" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
+        ${it.t.length > 280 ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
         ${it.vinc?.length ? `<p class="nota-vinc">Os mesmos processos também estão ligados a ${it.vinc.map((v) => `<button type="button" class="link-acao" data-sem="${esc(v.ab)}">${esc(v.rot)}</button>`).join(", ")}</p>` : ""}
         <div class="nota-rodape"><span class="nota-proc">${esc(it.m)}</span><span class="dir"><button type="button" class="link-acao" data-sem="${esc(it.ab)}">Abrir ${ico("seta")}</button></span></div></li>`; };
     function desenhar() {
@@ -5517,10 +5545,10 @@
       if (f.g === "mat") grupos = [...Object.keys(AREAS), ""].map((a) => ({ tit: AREAS[a] || "Sem matéria identificada", h: AREA_COR[a], itens: vis.filter((x) => ((x.ar || [])[0] || "") === a) }));
       if (f.g === "dia") { const dias = [...new Set(vis.map((x) => x.d))].sort().reverse(); grupos = dias.map((d) => ({ tit: fmtDiaL(d).replace(/^./, (c) => c.toUpperCase()), itens: vis.filter((x) => x.d === d) })); }
       grupos = grupos.filter((g) => g.itens.length);
-      $("#sem-corpo").innerHTML = grupos.length ? grupos.map((g, gi) => `<section class="grupo-notas">
-          <header class="grupo-cab"${g.h != null ? ` style="--h:${g.h}"` : ""}><h2>${esc(g.tit)}</h2><span>${g.itens.length} ${g.itens.length > 1 ? "itens" : "item"}</span></header>
-          <ol class="lista-notas">${g.itens.slice(0, 6).map(linha).join("")}</ol>
-          ${g.itens.length > 6 ? `<button type="button" class="btn btn-claro btn-mais" data-sem-mais="${gi}">Mostrar mais (${g.itens.length - 6})</button>` : ""}</section>`).join("")
+      $("#sem-corpo").innerHTML = grupos.length ? grupos.map((g, gi) => `<details class="grupo-notas pasta sem-grupo"${gi < 2 ? " open" : ""}>
+          <summary class="grupo-cab"${g.h != null ? ` style="--h:${g.h}"` : ""}><h2>${esc(g.tit)}</h2><span>${g.itens.length} ${g.itens.length > 1 ? "itens" : "item"}</span></summary>
+          <ol class="lista-notas">${g.itens.slice(0, 4).map(linha).join("")}</ol>
+          ${g.itens.length > 4 ? `<button type="button" class="btn btn-claro btn-mais" data-sem-mais="${gi}">Mostrar mais (${g.itens.length - 4})</button>` : ""}</details>`).join("")
         : vazio("destaques", todos.length ? "Nada neste filtro" : "Semana sem novidades registradas", todos.length ? "Troque a matéria ou o tipo de novidade." : "Os repetitivos, as pautas e o Informativo mudam toda semana; os julgados chegam em lotes mensais. Escolha outra semana.");
       grupos.forEach((g, gi) => { $(`[data-sem-mais="${gi}"]`)?.addEventListener("click", (e) => { e.currentTarget.previousElementSibling.innerHTML = g.itens.map(linha).join(""); e.currentTarget.remove(); }); });
     }
@@ -6547,8 +6575,17 @@
     }
     if (nome.endsWith(".docx")) {
       if (!window.mammoth) await carregarScript(VENDOR.mammoth);
-      const r = await window.mammoth.extractRawText({ arrayBuffer: await arq.arrayBuffer() });
-      return r.value;
+      const buf = await arq.arrayBuffer();
+      const r = await window.mammoth.extractRawText({ arrayBuffer: buf.slice(0) });
+      // As notas de rodapé e de fim não vêm no texto corrido: lidas à parte, entram no fim, para também serem conferidas.
+      let notas = "";
+      try {
+        const h = await window.mammoth.convertToHtml({ arrayBuffer: buf.slice(0) });
+        const doc = new DOMParser().parseFromString(h.value, "text/html");
+        notas = [...doc.querySelectorAll('li[id^="footnote-"], li[id^="endnote-"]')].map((li) => li.textContent.replace(/\s*↑\s*$/, "").trim()).filter(Boolean).join("\n");
+      } catch { /* sem notas legíveis */ }
+      VF.notas = notas ? notas.split("\n").length : 0;
+      return notas ? `${r.value}\n\nNotas de rodapé:\n${notas}` : r.value;
     }
     throw new Error("Formato não suportado. Use PDF, DOCX, TXT ou MD.");
   }
@@ -6591,7 +6628,7 @@
       <div class="verif-grade">
         <section class="card card-pad">
           <h2 style="margin:0 0 4px;font:700 19px/1.3 var(--serif)">Cole o texto ou envie o arquivo</h2>
-          <p class="nota" style="color:var(--tx-3);font-size:13.5px;margin:0 0 12px">O arquivo é lido no seu navegador e não é enviado a nenhum servidor. Os leitores de PDF e DOCX ficam no próprio site: nenhum código externo é carregado durante a análise.</p>
+          <p class="nota" style="color:var(--tx-3);font-size:13.5px;margin:0 0 12px">O arquivo é lido no seu navegador e não é enviado a nenhum servidor. As notas de rodapé também são conferidas (no DOCX, entram no fim do texto lido). Os leitores de PDF e DOCX ficam no próprio site: nenhum código externo é carregado durante a análise.</p>
           <div class="solta" id="vf-solta">${ico("arquivo")}<div style="margin-top:6px">Arraste um PDF, DOCX, TXT ou MD, ou <label style="color:var(--pri);font-weight:600;cursor:pointer">escolha um arquivo<input type="file" id="vf-arq" accept=".pdf,.docx,.txt,.md" hidden></label></div><div id="vf-nome" class="meta" role="status" aria-live="polite" style="justify-content:center;margin-top:6px"></div><div class="meta" style="justify-content:center;margin-top:4px">Até ${LIM_ARQ_MB} MB. PDFs digitalizados (imagem) precisam de OCR.</div></div>
           <textarea id="vf-txt" rows="14" style="margin-top:12px" placeholder="Ou cole aqui o texto da petição, do recurso ou do parecer…"></textarea>
           <div class="acoes"><button class="btn btn-pri" id="vf-ok">${ico("verificar")} Verificar citações</button><button class="btn btn-fant" id="vf-limpar">Limpar</button></div>
@@ -6870,6 +6907,17 @@
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
   const VERSAO = "2026.10.02";
   const NOVIDADES = [
+    ["2026-12-19", [
+      "Meu radar em pastas: as novidades vêm separadas por assunto, processo ou OAB acompanhado; processos e blocos do panorama abrem e fecham, e as fontes sem resultado viram uma linha só.",
+      "Fichas de temas e acórdãos mais enxutas: as ações secundárias ficam no botão “Mais”, e linha do tempo, processos vinculados e dados do julgado abrem e fecham.",
+      "Temas sem tese ganharam o botão “Copiar questão e citação”.",
+      "Verificar petição passou a conferir também as notas de rodapé dos arquivos DOCX.",
+      "A busca do topo virou uma lupa que se abre num campo, com os resultados logo abaixo.",
+      "Salvos: a página inicial mostra as pastas como pastas e, à parte, os itens que não estão em nenhuma.",
+      "Resumo da semana com grupos que abrem e fecham e notas mais curtas; Sobre e Novidades organizados em tópicos.",
+      "Visão geral com novo topo, os números ao lado do título.",
+      "Abas com destaque que desliza, tabelas legíveis no celular e correção do tema 1.502, que não abria.",
+    ]],
     ["2026-12-16", [
       "Ícones redesenhados, com traço e proporções uniformes em todo o site.",
       "Atalhos de teclado: tecle ? para ver a lista; g seguido de uma letra abre a seção (por exemplo, g a abre o Atualize-se e g p, a Pesquisa).",
@@ -7045,6 +7093,17 @@
       <p class="nota">Versão ${VERSAO}. As alterações mais recentes aparecem primeiro.</p>
       ${NOVIDADES.map(([d, l]) => `<h3 style="font-family:var(--ui)">${fmtData(d)}</h3><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")}
     </div>`;
+    // Cada tópico (título h3) vira uma seção que abre e fecha; nas Novidades, só a mais recente vem aberta.
+    const acordeao = (box, abertas = 0) => {
+      let atual = null, n = 0;
+      for (const el of [...box.children]) {
+        if (el.tagName === "H3") {
+          atual = document.createElement("details"); atual.className = "ficha-sec acordeao"; if (n++ < abertas) atual.open = true;
+          const s = document.createElement("summary"); box.insertBefore(atual, el); el.removeAttribute("style"); s.appendChild(el); atual.appendChild(s);
+        } else if (atual) atual.appendChild(el);
+      }
+    };
+    acordeao($("#sb-sobre", main)); acordeao($("#sb-novidades", main), 1);
     $$("[data-sb-aba]", main).forEach((bt) => bt.addEventListener("click", () => {
       const k = bt.dataset.sbAba;
       $$("[data-sb-aba]", main).forEach((x) => x.setAttribute("aria-selected", String(x === bt)));
@@ -7052,7 +7111,7 @@
       history.replaceState(null, "", k === "novidades" ? "#sobre?s=novidades" : "#sobre");
       window.scrollTo({ top: 0 });
     }));
-    if (alvoS === "fontes") requestAnimationFrame(() => $("#sobre-fontes")?.scrollIntoView({ block: "start" }));
+    if (alvoS === "fontes") requestAnimationFrame(() => { const h = $("#sobre-fontes"); if (h?.closest("details")) h.closest("details").open = true; h?.scrollIntoView({ block: "start" }); });
   }
 
   // Situação de cada fonte: data do dado mais recente e da última verificação bem-sucedida.
