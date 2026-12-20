@@ -1752,9 +1752,9 @@ html, body { overflow-x: clip; }
 .topo-busca { width: 40px; min-width: 0; height: 40px; padding: 0; justify-content: center; border-radius: 12px; }
 body.br-aberta .topo-busca { visibility: hidden; }
 .br-pop { position: fixed; z-index: 70; top: var(--br-top, 16px); right: var(--br-dir, 16px); width: min(560px, calc(100vw - 16px)); animation: br-abre 240ms var(--ease-out); }
-.br-pop.sai { animation: br-fecha 150ms ease-in forwards; }
+.br-pop.sai { animation: br-fecha 230ms cubic-bezier(0.4, 0, 1, 1) forwards; pointer-events: none; }
 @keyframes br-abre { from { opacity: .4; clip-path: inset(0 0 calc(100% - 40px) calc(100% - 40px) round 12px); } to { opacity: 1; clip-path: inset(0 0 0 0 round 0); } }
-@keyframes br-fecha { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes br-fecha { from { opacity: 1; clip-path: inset(0 0 0 0 round 0); } to { opacity: .4; clip-path: inset(0 0 calc(100% - 40px) calc(100% - 40px) round 12px); } }
 .br-campo { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 4px 0 12px; background: var(--sup); border: 1px solid var(--linha-2); border-radius: 12px; box-shadow: var(--sombra-3); }
 .br-campo:focus-within { border-color: var(--pri); }
 .br-campo > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--tx-3); stroke-width: 2; stroke-linecap: round; }
@@ -1855,3 +1855,8 @@ form.sv-nova.sv-pasta-card input { flex: 1; min-width: 0; }
 .sem-inf:not(.aberta) .sem-tit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
 .sem-inf:not(.aberta) .nota-vinc { display: none; }
 .sem-inf:not(.aberta) .nota-tese.curta { max-height: 6.4em; }
+#br-lupa { cursor: pointer; }
+/* Pesquisa: cartões de acórdão mostram mais da ementa; "Expandir ementas" mostra tudo */
+#view .lista .verb-top { -webkit-line-clamp: 5; max-width: 96ch; }
+body.ac-expandido #view .lista .verb-top { -webkit-line-clamp: unset; display: block; }
+body.ac-expandido #view .lista .expansivel { max-height: none; }

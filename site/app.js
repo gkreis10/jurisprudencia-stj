@@ -762,13 +762,15 @@
   async function getJSON(url) {
     const r = await buscarRede(url, { cache: "no-cache" });
     if (!r.ok) throw new Error(`${r.status} ao carregar ${url}`);
-    return r.json();
+    return rebaixarSemMerito(await r.json());
   }
   // Arquivos guardados já compactados (.json.gz), descompactados no navegador.
   function carregarGz(nome) {
     if (!D.cache[nome]) D.cache[nome] = getJSONgz(`data/${nome}.json`).catch((e) => { delete D.cache[nome]; throw e; });
     return D.cache[nome];
   }
+  // Pontuação corrigida em qualquer arquivo de acórdãos que o site carregue (pesquisa, painel, recentes, Atualize-se).
+  const rebaixarSemMerito = (x) => { if (Array.isArray(x)) { for (const y of x) if (y && typeof y === "object" && "cl" in y && "s" in y) semMerito(y); } else if (x && typeof x === "object") { for (const v of Object.values(x)) if (Array.isArray(v)) rebaixarSemMerito(v); } return x; };
   function carregar(nome, prep) {
     if (!D.cache[nome]) D.cache[nome] = getJSON(`data/${nome}.json`).then((x) => (prep ? prep(x) : x)).catch((e) => { delete D.cache[nome]; throw e; });
     return D.cache[nome];
@@ -969,7 +971,7 @@
         if (r.ok) {
           const buf = new Uint8Array(await r.arrayBuffer());
           const txt = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(buf);
-          return JSON.parse(txt);
+          return rebaixarSemMerito(JSON.parse(txt));
         }
       } catch (e) { if (signal?.aborted) throw e; /* tenta o .json */ }
     }
@@ -3253,6 +3255,8 @@
     for (const [k, val] of Object.entries(params)) if (val !== "" && val != null && val !== false) qs.set(k, val === true ? "1" : val);
     const s = qs.toString();
     history.replaceState(null, "", `#${v}${s ? "?" + s : ""}`);
+    // O que a pessoa limpou fica limpo: a seção não volta depois com a busca anterior.
+    try { if (s) ULTIMO_HASH.set(v, `#${v}?${s}`); else ULTIMO_HASH.delete(v); } catch { /* antes da inicialização */ }
   }
   let viewAtual = null;
   let jaRoteou = false;
@@ -3351,19 +3355,21 @@
     const bt = $("#topo-busca"), rc = bt.getBoundingClientRect();
     const pop = document.createElement("div"); pop.id = "br-pop"; pop.className = "br-pop";
     pop.style.setProperty("--br-top", `${Math.max(8, rc.top)}px`); pop.style.setProperty("--br-dir", `${Math.max(8, innerWidth - rc.right)}px`);
-    pop.innerHTML = `<form class="br-campo" id="br-f" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input type="search" id="br-q" placeholder="Tema 1234, Súmula 7, ministro ou assunto" autocomplete="off" aria-label="O que procurar"><button type="button" class="btn-ico" id="br-fechar" aria-label="Fechar a busca">${ico("x")}</button></form>
+    pop.innerHTML = `<form class="br-campo" id="br-f" role="search"><svg viewBox="0 0 24 24" aria-hidden="true" id="br-lupa"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input type="search" id="br-q" placeholder="Tema 1234, Súmula 7, ministro ou assunto" autocomplete="off" aria-label="O que procurar"><button type="button" class="btn-ico" id="br-fechar" aria-label="Fechar a busca">${ico("x")}</button></form>
       <div id="br-res" class="br-res" aria-live="polite"></div>`;
     document.body.appendChild(pop); bt.setAttribute("aria-expanded", "true"); document.body.classList.add("br-aberta");
     const q = $("#br-q"), res = $("#br-res");
     const fechar = () => {
       document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla, true);
-      bt.setAttribute("aria-expanded", "false"); document.body.classList.remove("br-aberta");
-      pop.classList.add("sai"); setTimeout(() => pop.remove(), 160);
+      bt.setAttribute("aria-expanded", "false");
+      // Fecha recolhendo o campo de volta para a lupa; o botão reaparece quando a animação termina.
+      pop.classList.add("sai"); setTimeout(() => { pop.remove(); document.body.classList.remove("br-aberta"); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 230);
     };
     const fora = (e) => { if (!pop.contains(e.target) && !e.target.closest("#topo-busca")) fechar(); };
     const tecla = (e) => { if (e.key === "Escape") { e.preventDefault(); fechar(); bt.focus(); } };
     document.addEventListener("pointerdown", fora, true); document.addEventListener("keydown", tecla, true);
     $("#br-fechar").addEventListener("click", () => { fechar(); bt.focus(); });
+    $("#br-lupa").addEventListener("click", () => { fechar(); bt.focus(); });
     q.focus();
     let tk = 0, tm = null;
     const linha = (attr, tit, sub) => `<li><button type="button" class="br-it" ${attr}><b>${tit}</b>${sub ? `<span>${sub}</span>` : ""}</button></li>`;
@@ -4826,7 +4832,15 @@
   }
 
   // ============================================================= PESQUISA
+  // Pesquisa: alterna entre ementas resumidas e inteiras em todos os cartões (a escolha fica guardada).
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("#ac-exp"); if (!b) return;
+    P.acExpandido = !P.acExpandido || undefined; salvarP();
+    document.body.classList.toggle("ac-expandido", !!P.acExpandido);
+    b.setAttribute("aria-pressed", String(!!P.acExpandido)); b.textContent = P.acExpandido ? "Reduzir ementas" : "Expandir ementas";
+  });
   async function vPesquisa(main, p, mesma) {
+    document.body.classList.toggle("ac-expandido", !!P.acExpandido);
     // Lista completa de relatores e classes (com os totais do acervo), carregada em segundo plano.
     if (D.man.busca?.facetas && !D.facR) { facetaIB("r").then((d) => { if (d) D.facR = d; }); facetaIB("c").then((d) => { if (d) D.facC = d; }); }
     const F = AC.f = {
@@ -4841,6 +4855,7 @@
           <div class="fd-filtros filtros-lista" id="ac-pil"></div>
         </div>
         <div class="barra-res"><p id="ac-info" aria-live="polite"></p><div class="progresso" id="ac-prog" hidden><i></i></div>
+          <button type="button" class="btn btn-fant btn-peq" id="ac-exp" aria-pressed="${!!P.acExpandido}">${P.acExpandido ? "Reduzir ementas" : "Expandir ementas"}</button>
           <button type="button" class="btn btn-fant btn-peq" id="ac-link">${ico("link")} Copiar link</button></div>
         ${coberturaHTML() ? `<p class="cobertura" id="ac-cob">${coberturaHTML()}</p>` : ""}
         <div id="ac-mono-stj"></div>
@@ -5379,13 +5394,13 @@
       opcoes: () => semanas.map((w) => ({ v: w, t: `${w === esta ? "Esta semana · " : ""}${intervalo(w)}`, n: contSem.get(w) })) }], () => {});
     // Notas do Informativo (longas) vêm enxutas: título numa linha e a tese à vista, com "Continuar lendo" ali mesmo.
     // Temas, súmulas e pautas aparecem inteiros, como antes.
-    const linha = (it) => { const tp = TIPOS[it.tp], a = (it.ar || [])[0], inf = it.tp === "info" || it.tp === "rinfo";
+    const linha = (it) => { const tp = TIPOS[it.tp], a = (it.ar || [])[0], inf = false; // cartão inteiro; o título abre a nota ao lado
       const datas = (it.ds || []).filter(([, d]) => d).map(([r, d]) => `<span><b>${esc(r)}</b> ${fmtData(d)}</span>`).join("");
-      const longo = it.t.length > 280, mais = inf ? longo || it.k.length > 90 : longo;
+      const longo = it.t.length > 600, mais = longo;
       return `<li class="ncard ncard-sem${inf ? " sem-inf" : ""}" style="--h:${AREA_COR[a] ?? 222}"><div class="nota-cab"><span class="selo ${tp.cls}">${tp.selo}</span>${seloMat(it.ar, it.sa)}</div>
         ${datas ? `<div class="nota-datas">${datas}</div>` : ""}
         <h3 class="nota-tema"><button type="button" ${inf ? 'data-sem-abre aria-expanded="false"' : `data-sem="${esc(it.ab)}"`}><span class="sem-tit">${esc(it.k)}</span></button></h3>
-        <div class="nota-tese${longo ? " longa curta" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
+        <div class="nota-tese${longo ? " longa" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
         ${mais ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
         ${it.vinc?.length ? `<p class="nota-vinc">Os mesmos processos também estão ligados a ${it.vinc.map((v) => `<button type="button" class="link-acao" data-sem="${esc(v.ab)}">${esc(v.rot)}</button>`).join(", ")}</p>` : ""}
         <div class="nota-rodape"><span class="nota-proc">${esc(it.m)}</span><span class="dir"><button type="button" class="link-acao" data-sem="${esc(it.ab)}">Abrir ${ico("seta")}</button></span></div></li>`; };
