@@ -3890,7 +3890,7 @@
     // campo para acrescentar o que se acompanha; nada mais fica empilhado no alto da página.
     const ABAS = [["novidades", "Novidades"], ["assunto", "Assuntos"], ["processos", "Processos"], ...(comSTJ() ? [["oab", "OAB"]] : [])];
     const aba = ABAS.some(([k]) => k === p.get("aba")) ? p.get("aba") : "novidades";
-    const F = { nivel: "", tipo: "", area: "", termo: "", s: "pri" };
+    const F = { nivel: "", tipo: "", area: "", termo: "", s: "pasta" };
     const contAba = { assunto: P.termos.length, processos: P.procs.length, oab: P.oabs.length };
     main.innerHTML = `
       <div class="barra-filtros rd-abas">
@@ -3957,8 +3957,8 @@
       { rot: "Tipo", tipo: "varios", get: () => F.tipo, set: (v) => (F.tipo = v), opcoes: () => [{ v: "", t: "Tudo" }, ...[["tema", "Repetitivos"], ["temarg", "Repercussão geral"], ["acordao", "Acórdãos"], ["informativo", "Informativo"], ["infostf", "Informativo do STF"], ["sumstf", "Súmulas do STF"], ["pauta", "Pautas"], ["pautastf", "Pauta do STF"], ["djen", "Publicações no DJEN"]].filter(([k]) => contTp[k]).map(([k, t]) => ({ v: k, t, n: contTp[k] }))] },
       { rot: "Assunto", tipo: "varios", get: () => F.termo, set: (v) => (F.termo = v), opcoes: () => [{ v: "", t: "Todos" }, ...[...new Set(lista.map((x) => x.termo))].map((x) => ({ v: x, t: x }))] },
       { rot: "Matéria", tipo: "materia", get: () => F.area, set: (v) => (F.area = v), cont: () => contAr },
-      defOrdem(() => F.s, (v) => (F.s = v), [{ v: "pri", t: "Prioridade" }, { v: "rec", t: "Mais recentes" }, { v: "termo", t: "Assunto acompanhado" }],
-        "Prioridade: primeiro o que é novo desde a sua última visita, depois por nível (alta, relevante, acompanhar) e data."),
+      defOrdem(() => F.s, (v) => (F.s = v), [{ v: "pasta", t: "Em pastas" }, { v: "pri", t: "Prioridade" }, { v: "rec", t: "Mais recentes" }, { v: "termo", t: "Assunto acompanhado" }],
+        "Em pastas: uma pasta para cada assunto, processo ou OAB acompanhado, com o que é novo primeiro. Prioridade: primeiro o que é novo desde a sua última visita, depois por nível (alta, relevante, acompanhar) e data."),
     ], () => { pgRd.pag = 1; desenhar(); });
     $("#rd-visto", main).addEventListener("click", () => { P.vistoEm = hojeISO(); salvarP(); atualizarContadorRadar(); render(); toast("Tudo marcado como visto."); });
 
@@ -3995,8 +3995,24 @@
       const corpo = $("#rd-corpo", main);
       corpo.innerHTML = `
         <div class="barra-res"><p><b>${fmtInt(vis.length)}</b> resultado(s) · novidades contadas desde ${fmtData(P.vistoEm)}</p></div>
-        ${vis.length ? `<ol class="lista" id="rd-lista">${pgRd.fatia(vis).map((x) => itemRadarLinha(x, termos)).join("")}</ol>${pgRd.html(vis.length)}` : vazio("radar", "Nada neste filtro", "Volte a Prioridade para “Todas” e o Tipo para “Tudo”, ou escolha outro assunto acompanhado.")}`;
+        ${vis.length && F.s === "pasta" ? pastasRadar(vis, termos) : vis.length ? `<ol class="lista" id="rd-lista">${pgRd.fatia(vis).map((x) => itemRadarLinha(x, termos)).join("")}</ol>${pgRd.html(vis.length)}` : vazio("radar", "Nada neste filtro", "Volte a Prioridade para “Todas” e o Tipo para “Tudo”, ou escolha outro assunto acompanhado.")}`;
       const ul = $("#rd-lista", main); if (ul) ligarCards(ul);
+      $$(".rd-grupo .lista", main).forEach((l) => ligarCards(l));
+      $$("[data-pasta-mais]", main).forEach((b) => b.addEventListener("click", () => { b.closest(".rd-grupo").classList.add("tudo"); b.remove(); }));
+    }
+    // Novidades em pastas: uma por assunto, processo ou OAB acompanhado; as com novidades vêm primeiro.
+    function pastasRadar(vis, termos) {
+      const por = new Map(); vis.forEach((x) => { if (!por.has(x.termo)) por.set(x.termo, []); por.get(x.termo).push(x); });
+      const novos = (its) => its.filter((y) => y.novo).length;
+      const grupos = [...por].sort((a, b) => (novos(b[1]) - novos(a[1])) || (b[1].length - a[1].length));
+      return grupos.map(([v, its], gi) => {
+        const tipo = P.procs.includes(v) ? "Processo" : P.oabs.includes(v) ? "OAB" : "Assunto";
+        const nome = tipo === "OAB" ? `OAB ${v}` : tipo === "Processo" ? v.replace(/\d{4,}/, (n) => fmtNumProc(n)) : v.replace(/"/g, "");
+        const nv = novos(its), MAX = 6;
+        return `<details class="pasta rd-grupo"${gi < 4 || nv ? " open" : ""}><summary><span class="rd-grupo-tit">${esc(nome)}</span><span class="rd-grupo-tipo">${tipo}</span>${nv ? `<span class="selo pri">${nv} ${nv === 1 ? "novo" : "novos"}</span>` : ""}<span class="rd-grupo-n">${fmtInt(its.length)}</span></summary>
+          <ol class="lista">${its.map((x, i) => itemRadarLinha(x, termos).replace(/^\s*<li class="/, i >= MAX ? '<li class="rd-extra ' : '<li class="')).join("")}</ol>
+          ${its.length > MAX ? `<button type="button" class="link-acao rd-mais-itens" data-pasta-mais>Ver os outros ${fmtInt(its.length - MAX)}</button>` : ""}</details>`;
+      }).join("");
     }
     // Processos e OABs: um bloco por item acompanhado, com o que apareceu sobre ele.
     async function renderPorItem(corpo, itens) {
@@ -4008,12 +4024,12 @@
       corpo.innerHTML = itens.map((v) => {
         const its = todos.filter((x) => x.termo === v).sort((a, b) => String(b.dNovo || b.d).localeCompare(String(a.dNovo || a.d)));
         const num = digitos(v);
-        return `<section class="rd-item">
-          <header class="rd-item-cab"><h3>${esc(aba === "oab" ? `OAB ${v}` : v.replace(/\d{4,}/, (n) => fmtNumProc(n)))}</h3>
+        return `<details class="pasta rd-item"${its.length ? " open" : ""}>
+          <summary class="rd-item-cab"><h3>${esc(aba === "oab" ? `OAB ${v}` : v.replace(/\d{4,}/, (n) => fmtNumProc(n)))}</h3>
             <span class="nota">${its.length ? `${its.length} ${its.length === 1 ? "registro" : "registros"}` : "Nada recente na base"}</span>
-            ${aba !== "oab" && comSTJ() ? `<a class="link-acao dir" href="#pesquisa?q=${encodeURIComponent(num)}&p=todo">Pesquisar nos acórdãos ${ico("seta")}</a>` : ""}</header>
+            ${aba !== "oab" && comSTJ() ? `<a class="link-acao dir" href="#pesquisa?q=${encodeURIComponent(num)}&p=todo">Pesquisar nos acórdãos ${ico("seta")}</a>` : ""}</summary>
           ${its.length ? `<ol class="lista">${its.slice(0, 6).map((x) => itemRadarLinha(x, [])).join("")}</ol>` : `<p class="nota rd-item-vazio">${aba === "oab" ? "Nenhum processo dessa OAB nas pautas publicadas." : "Sem pauta, acórdão, decisão ou vínculo com tema encontrados. O site avisa quando surgir algo."}</p>`}
-        </section>`;
+        </details>`;
       }).join("");
       $$(".lista", corpo).forEach((ul) => ligarCards(ul));
     }
@@ -4062,9 +4078,11 @@
       ].sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 12);
       const linhaTempo = evs.length > 2 ? `<section class="pan-bloco" id="pan-tempo"><header><h3>Linha do tempo</h3><span class="nota">Os marcos mais recentes deste assunto.</span></header>
         <ol class="lt">${evs.map((e) => `<li><span class="lt-d">${fmtData(e.d)}</span><span class="lt-t">${esc(e.tipo)}</span>${e.a ? `<button type="button" class="link-acao" ${e.a}>${esc(e.tit)}</button>` : `<span>${esc(e.tit)}</span>`}</li>`).join("")}</ol></section>` : "";
-      const bloco = (id, tit, n, sub, conteudo, link) => `<section class="pan-bloco" id="pan-${id}">
-          <header><h3>${tit}</h3><span class="pan-n">${fmtInt(n)}</span>${sub ? `<span class="nota">${sub}</span>` : ""}${link && n ? `<a class="link-acao dir" href="${link}">Ver todos ${ico("seta")}</a>` : ""}</header>
-          ${n ? conteudo : `<p class="nota pan-nada">Nada encontrado nesta fonte.</p>`}</section>`;
+      const vazios = [];
+      const bloco = (id, tit, n, sub, conteudo, link) => (n ? `<details class="pan-bloco" id="pan-${id}" open>
+          <summary><header><h3>${tit}</h3><span class="pan-n">${fmtInt(n)}</span>${sub ? `<span class="nota">${sub}</span>` : ""}${link ? `<a class="link-acao dir" href="${link}">Ver todos ${ico("seta")}</a>` : ""}</header></summary>
+          ${conteudo}</details>` : (vazios.push(tit), ""));
+      const semNada = () => (vazios.length ? `<p class="nota pan-vazios">Sem resultados em: ${vazios.join(", ")}.</p>` : "");
       const stat = (id, n, rot) => `<a class="pan-stat${n ? "" : " zero"}" href="#pan-${id}" data-pan-ir="${id}"><b>${fmtInt(n)}</b><span>${rot}</span></a>`;
       corpo.innerHTML = `
         ${P.termos.length > 1 ? `<div class="chips pan-termos" role="tablist">${P.termos.map((x) => `<button type="button" class="chip" role="tab" data-pan-t="${esc(x)}" aria-pressed="${x === sel}">${esc(x.replace(/"/g, ""))}</button>`).join("")}</div>` : ""}
@@ -4086,14 +4104,15 @@
         ${bloco("jt", "Jurisprudência em Teses", jts.length, "Entendimentos reiterados, selecionados pelo próprio Tribunal.", `<div class="card"><ol class="jt-teses plano">${jts.slice(0, 5).map((x) => linhaTeseJT(x, termos, true)).join("")}</ol></div>`, `#sumulas?aba=teses&q=${q}`)}
         ${bloco("inf", "Notas do Informativo", infs.length, "Mais recentes primeiro.", `<ol class="lista-notas">${infs.slice(0, 4).map((x) => cardInformativo(x, termos)).join("")}</ol>`, `#destaques?q=${q}`)}
         ${bloco("ac", "Acórdãos recentes", acs.length, `${fmtInt(acsTese.length)} com tese destacada. ${Object.entries(porOrg).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([o, n]) => `${esc(D.orgaos[o] || o)}: ${n}`).join(" · ")}`,
-          `<ol class="lista" id="pan-ac">${[...acsTese, ...acs.filter((r) => !(r.tese || r.tj))].slice(0, 5).map((r) => cardAcordao(r, { termos })).join("")}</ol>`, `#pesquisa?q=${q}&p=u3`)}`;
+          `<ol class="lista" id="pan-ac">${[...acsTese, ...acs.filter((r) => !(r.tese || r.tj))].slice(0, 5).map((r) => cardAcordao(r, { termos })).join("")}</ol>`, `#pesquisa?q=${q}&p=u3`)}
+        ${semNada()}`;
       $$("[data-pan-t]", corpo).forEach((b) => b.addEventListener("click", () => { D.radarPan = b.dataset.panT; renderPanorama(corpo); }));
       $$("[data-lt-tema], [data-lt-sum], [data-lt-ac]", corpo).forEach((b) => b.addEventListener("click", () => {
         if (b.dataset.ltTema) { const [tp, n] = b.dataset.ltTema.split("|"); abrirTema(tp, +n); }
         else if (b.dataset.ltSum) abrirSumula(+b.dataset.ltSum);
         else { const r = acs.find((x) => String(x.id) === b.dataset.ltAc); if (r) abrirAcordao(r); }
       }));
-      $$("[data-pan-ir]", corpo).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); $(`#pan-${a.dataset.panIr}`, corpo)?.scrollIntoView({ behavior: "smooth", block: "start" }); }));
+      $$("[data-pan-ir]", corpo).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); const alvo = $(`#pan-${a.dataset.panIr}`, corpo); if (!alvo) return; alvo.open = true; alvo.scrollIntoView({ behavior: "smooth", block: "start" }); }));
       $("[data-pan-ampliar]", corpo)?.addEventListener("click", () => {
         const novo = sel.replace(/"/g, "").trim(), i = P.termos.indexOf(sel);
         if (i >= 0 && !P.termos.includes(novo)) P.termos[i] = novo; D.radarPan = novo; salvarP(); gerir(); renderPanorama(corpo); atualizarContadorRadar();
@@ -4113,9 +4132,11 @@
       const sums = tm ? [] : sfs.filter((x) => cons.testa(x._n)).sort((a, b) => (a._canc - b._canc) || b.n - a.n);
       const infs = isf.filter((x) => (tm ? x.tema === +tm[1] : cons.testa(x._n))).sort((a, b) => String(b.d).localeCompare(String(a.d)));
       const termos = tm ? [] : cons.termos, q = encodeURIComponent(sel);
-      const bloco = (id, tit, n, sub, conteudo, link) => `<section class="pan-bloco" id="pan-${id}">
-          <header><h3>${tit}</h3><span class="pan-n">${fmtInt(n)}</span>${sub ? `<span class="nota">${sub}</span>` : ""}${link && n ? `<a class="link-acao dir" href="${link}">Ver todos ${ico("seta")}</a>` : ""}</header>
-          ${n ? conteudo : `<p class="nota pan-nada">Nada encontrado nesta fonte.</p>`}</section>`;
+      const vazios = [];
+      const bloco = (id, tit, n, sub, conteudo, link) => (n ? `<details class="pan-bloco" id="pan-${id}" open>
+          <summary><header><h3>${tit}</h3><span class="pan-n">${fmtInt(n)}</span>${sub ? `<span class="nota">${sub}</span>` : ""}${link ? `<a class="link-acao dir" href="${link}">Ver todos ${ico("seta")}</a>` : ""}</header></summary>
+          ${conteudo}</details>` : (vazios.push(tit), ""));
+      const semNada = () => (vazios.length ? `<p class="nota pan-vazios">Sem resultados em: ${vazios.join(", ")}.</p>` : "");
       const stat = (id, n, rot) => `<a class="pan-stat${n ? "" : " zero"}" href="#pan-${id}" data-pan-ir="${id}"><b>${fmtInt(n)}</b><span>${rot}</span></a>`;
       const emPautaSel = (x) => (pautados.has(x.n) ? `<span class="selo alta">Em pauta ${fmtData(pautados.get(x.n).ini)}</span>` : "");
       const corpoHTML = `
@@ -4123,7 +4144,8 @@
         ${bloco("rgf", "Teses fixadas em repercussão geral", firmadas.length, "Têm observância obrigatória pelos demais órgãos do Judiciário.", `<ol class="lista">${firmadas.slice(0, 5).map((x) => linhaTema(x, "", termos)).join("")}</ol>`, `#repetitivos?q=${q}&sit=julgado`)}
         ${bloco("rgp", "Temas com mérito pendente", pendentes.length, "Repercussão geral reconhecida e tese ainda não fixada.", `<ol class="lista">${pendentes.slice(0, 5).map((x) => linhaTema(x, emPautaSel(x), termos)).join("")}</ol>`, `#repetitivos?q=${q}&sit=andamento`)}
         ${bloco("sf", "Súmulas do STF", sums.length, sums.some((x) => x._canc) ? "As canceladas ou superadas aparecem por último." : "", `<ol class="lista">${sums.slice(0, 5).map((x) => cardSumulaSTF(x, termos)).join("")}</ol>`, `#sumulas?q=${q}`)}
-        ${bloco("if", "Notas do Informativo do STF", infs.length, "Mais recentes primeiro.", `<ol class="lista-notas">${infs.slice(0, 4).map((x) => cardInfoSTF(x, termos)).join("")}</ol>`, `#infostf?q=${q}`)}`;
+        ${bloco("if", "Notas do Informativo do STF", infs.length, "Mais recentes primeiro.", `<ol class="lista-notas">${infs.slice(0, 4).map((x) => cardInfoSTF(x, termos)).join("")}</ol>`, `#infostf?q=${q}`)}
+        ${semNada()}`;
       if (anexo) {
         const alvo = document.createElement("div"); alvo.id = "pan-stf"; alvo.style.marginTop = "22px";
         alvo.innerHTML = `<h2 class="jt-divisor">No STF</h2>${corpoHTML}`;
@@ -4138,7 +4160,7 @@
           </div>${corpoHTML}`;
         $$("[data-pan-t]", corpo).forEach((b) => b.addEventListener("click", () => { D.radarPan = b.dataset.panT; renderPanoramaSTF(corpo, b.dataset.panT, false); }));
       }
-      $$("[data-pan-ir]", corpo).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); $(`#pan-${a.dataset.panIr}`, corpo)?.scrollIntoView({ behavior: "smooth", block: "start" }); }));
+      $$("[data-pan-ir]", corpo).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); const alvo = $(`#pan-${a.dataset.panIr}`, corpo); if (!alvo) return; alvo.open = true; alvo.scrollIntoView({ behavior: "smooth", block: "start" }); }));
     }
     render();
   }

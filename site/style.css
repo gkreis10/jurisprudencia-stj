@@ -1701,3 +1701,29 @@ html, body { overflow-x: clip; }
 .carregando-bg { display: inline-flex; align-items: center; gap: 6px; }
 .carregando-bg .spinner { width: 12px; height: 12px; }
 @media (prefers-reduced-motion: reduce) { .item.esq i { animation: none; } .lista.cascata > li { animation: none !important; } }
+
+/* Meu radar em pastas: grupos que abrem e fecham (Novidades, Processos, OAB e blocos do panorama). */
+.pasta > summary, .pan-bloco > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+.pasta > summary::-webkit-details-marker, .pan-bloco > summary::-webkit-details-marker { display: none; }
+.pasta > summary::before, .pan-bloco > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 3px 0 2px; border-right: 2px solid var(--tx-3); border-bottom: 2px solid var(--tx-3); transform: rotate(-45deg); transition: transform 200ms var(--ease-out); }
+.pasta[open] > summary::before, .pan-bloco[open] > summary::before { transform: rotate(45deg); }
+.pan-bloco > summary > header { flex: 1; min-width: 0; }
+.pan-bloco:not([open]) > summary > header { margin-bottom: 0; }
+.rd-grupo { margin: 0 0 14px; }
+.rd-grupo > summary { padding: 10px 4px; border-bottom: 1px solid var(--linha); }
+.rd-grupo[open] > summary { margin-bottom: 10px; }
+.rd-grupo-tit { font-weight: 650; font-size: 16px; color: var(--tx); min-width: 0; overflow-wrap: anywhere; }
+.rd-grupo-tipo { font-size: 12.5px; color: var(--tx-3); }
+.rd-grupo-n { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--tx-2); font-variant-numeric: tabular-nums; }
+.rd-grupo:not(.tudo) .rd-extra { display: none; }
+.rd-mais-itens { margin: 2px 4px 6px; }
+.rd-item:not([open]) > summary { margin-bottom: 0; border-bottom: 0; }
+.pan-vazios { margin: 16px 4px; }
+@media (hover: hover) and (pointer: fine) { .pasta > summary:hover::before, .pan-bloco > summary:hover::before { border-color: var(--tx); } }
+@media (prefers-reduced-motion: reduce) { .pasta > summary::before, .pan-bloco > summary::before { transition: none; } }
+
+.pan-bloco > summary { align-items: flex-start; }
+.pan-bloco > summary { padding-top: 18px; }
+.pan-bloco > summary > header > h3 { margin-top: 0; }
+.pan-bloco > summary::before { margin-top: 10px; }
+.pan-stat.zero { display: none; }
