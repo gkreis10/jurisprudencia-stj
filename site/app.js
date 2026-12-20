@@ -140,15 +140,18 @@
   // ================================================================ avisos
   function toast(msg, acao) {
     const box = $("#toasts");
+    // O mesmo aviso não se repete: se ainda está na tela, só ganha mais tempo.
+    const igual = !acao && [...box.children].find((t) => t.dataset.msg === msg && !t.classList.contains("sai"));
+    if (igual) { clearTimeout(igual._t); igual._t = setTimeout(() => { igual.classList.add("sai"); setTimeout(() => igual.remove(), 200); }, 2400); return; }
     const el = document.createElement("div");
-    el.className = "toast"; el.textContent = msg;
+    el.className = "toast"; el.textContent = msg; el.dataset.msg = msg;
     if (acao) {
       const b = document.createElement("button"); b.type = "button"; b.className = "toast-acao"; b.textContent = acao.rot;
       b.addEventListener("click", () => { el.remove(); acao.fn(); });
       el.appendChild(b);
     }
     box.appendChild(el);
-    setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 200); }, acao ? 6000 : 2400);
+    el._t = setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 200); }, acao ? 6000 : 2400);
   }
   async function copiar(txt, msg = "Copiado.") {
     try { await navigator.clipboard.writeText(txt); }
@@ -832,6 +835,7 @@
       if (/^\*?\s*aguardando/i.test(x.tese || "")) { x._teseAguarda = x.tese.replace(/^\*\s*/, ""); x.tese = ""; }
       x._mov = [x.afet, x.julg, x.pub].filter(Boolean).sort().pop() || "";
     }
+    for (const ev of hist) if (!ev.tp) ev.tp = "Tema"; // eventos de temas recém-incluídos chegam sem o tipo
     const idx = new Map(t.map((x) => [`${x.tp}-${x.n}`, x]));
     for (const ev of hist) { const x = idx.get(`${ev.tp}-${ev.n}`); if (x && ev.d > x._mov) x._mov = ev.d; }
     t.hist = hist; t.idx = idx;
@@ -1600,10 +1604,11 @@
   // Temas já abertos (detalhes): ficam marcados como vistos nas listas de Repetitivos.
   function marcarVisto(k) { const v = (P.vistos = P.vistos || {}); if (!v[k]) { v[k] = hojeISO(); salvarP(); } $$(`[data-tema="${CSS.escape(k)}"]`).forEach((li) => li.classList.add("visto")); }
   async function abrirTema(tp, n) {
+    if (!tp || tp === "null" || tp === "undefined") tp = "Tema";
     marcarVisto(`${tp}|${n}`);
     if (tp === "RG") return abrirTemaRG(n);
     const [t, pt, pl] = await Promise.all([temas(), procTemas(), pautas()]);
-    const x = t.idx.get(`${tp}-${n}`); if (!x) return toast("Tema não encontrado.");
+    let x = t.idx.get(`${tp}-${n}`); if (!x) { x = t.find((y) => y.n === n); if (x) tp = x.tp; } if (!x) return toast("Tema não encontrado.");
     const procs = pt.porTema.get(`${tp}-${n}`) || [];
     const regs = new Set(procs.map((p) => p.reg));
     const emPauta = pl.filter((p) => regs.has(p.reg));
@@ -1626,7 +1631,7 @@
         <a class="btn btn-claro btn-peq" href="${URLS.tema(tp, n)}" target="_blank" rel="noopener">Página oficial ${ico("externo")}</a>
         <a class="btn btn-claro btn-peq" href="#pesquisa?q=tema:${n}&p=u12&r=0" data-fechar>Acórdãos que citam</a>
         <button type="button" class="btn btn-claro btn-peq" id="g-radar">${ico("radar")} Acompanhar</button>
-        ${x.tese ? `<button type="button" class="btn btn-claro btn-peq" id="g-cit">${ico("copiar")} Copiar tese e citação</button>` : ""}
+        ${x.tese ? `<button type="button" class="btn btn-claro btn-peq" id="g-cit">${ico("copiar")} Copiar tese e citação</button>` : x.q ? `<button type="button" class="btn btn-claro btn-peq" id="g-cit">${ico("copiar")} Copiar questão e citação</button>` : ""}
         <button type="button" class="btn btn-claro btn-peq" id="g-socit">${ico("citar")} Copiar só a citação</button>
         ${botaoComparar(tp, n)}
         <button type="button" class="btn btn-claro btn-peq btn-salvar" id="g-salvar" data-salvo-chave="t:${esc(tp)}-${esc(n)}" aria-pressed="${salvo}">${ico("salvar")} ${salvo ? "Salvo" : "Salvar"}</button>
@@ -1639,7 +1644,7 @@
       ${det ? `<h3>Mais informações</h3><dl class="dl">${det}</dl>` : ""}`;
     abrirGaveta(`${tp === "Tema" ? "Tema repetitivo" : tp} · ${x.org || "STJ"}`, `${tp} ${n}`, html);
     $("#g-radar").addEventListener("click", () => { adicionarTermo(tp === "Tema" ? `tema ${n}` : String(n)); });
-    $("#g-cit")?.addEventListener("click", () => copiar(`${teseParaPeca(x.tese)}\n${refTemaSTJ(x, procs)}`, "Tese e citação copiadas."));
+    $("#g-cit")?.addEventListener("click", () => (x.tese ? copiar(`${teseParaPeca(x.tese)}\n${refTemaSTJ(x, procs)}`, "Tese e citação copiadas.") : copiar(`Questão submetida: ${x.q}\n${refTemaSTJ(x, procs)}`, "Questão e citação copiadas.")));
     $("#g-socit").addEventListener("click", () => copiar(refTemaSTJ(x, procs), "Citação copiada."));
     $("[data-tema-rg]", $("#gaveta-corpo"))?.addEventListener("click", (e) => abrirTemaRG(+e.currentTarget.dataset.temaRg));
     $("#g-salvar").addEventListener("click", (e) => { alternarSalvo(`t:${tp}-${n}`, { k: "t", tp, n }, e.currentTarget); e.currentTarget.lastChild.textContent = P.salvos[`t:${tp}-${n}`] ? " Salvo" : " Salvar"; });
@@ -1679,7 +1684,7 @@
       <div class="acoes" style="margin-top:14px">
         <a class="btn btn-claro btn-peq" href="${URL_STF.tema(n)}" target="_blank" rel="noopener">Página oficial ${ico("externo")}</a>
         ${x.lc ? `<button type="button" class="btn btn-claro btn-peq" data-proc="STF|${esc(x.lc)}" title="O que o site tem sobre o leading case: pautas, Informativo e outros temas">Leading case: ${esc(x.lc)} ${ico("seta")}</button>` : ""}
-        ${x.tese ? `<button type="button" class="btn btn-claro btn-peq" id="grg-copiar">${ico("copiar")} Copiar tese e citação</button>` : ""}
+        ${x.tese ? `<button type="button" class="btn btn-claro btn-peq" id="grg-copiar">${ico("copiar")} Copiar tese e citação</button>` : x.q ? `<button type="button" class="btn btn-claro btn-peq" id="grg-copiar">${ico("copiar")} Copiar questão e citação</button>` : ""}
         <button type="button" class="btn btn-claro btn-peq" id="grg-socit">${ico("citar")} Copiar só a citação</button>
         ${botaoComparar("RG", n)}
         <button type="button" class="btn btn-claro btn-peq btn-salvar" id="grg-salvar" data-salvo-chave="${chave}" aria-pressed="${salvo}">${ico("salvar")} ${salvo ? "Salvo" : "Salvar"}</button>
@@ -1690,7 +1695,7 @@
       ${sumRel.length ? `<h3>Súmulas relacionadas</h3><div class="lista-rel">${sumRel.map((s) => `<p><button type="button" class="link-acao" data-sum-stf="${esc(s._k)}">${esc(s._rot)}/STF</button>${s._canc ? ` · ${esc(s.sit)}` : ""}</p>`).join("")}</div>` : ""}
       ${det ? `<h3>Mais informações</h3><dl class="dl">${det}</dl>` : ""}
       <p class="nota" style="margin-top:14px">Dados da lista oficial de temas de repercussão geral do STF.</p>`);
-    $("#grg-copiar")?.addEventListener("click", () => copiar(`${teseParaPeca(x.tese)}\n${refTemaRG(x)}`, "Tese e citação copiadas."));
+    $("#grg-copiar")?.addEventListener("click", () => (x.tese ? copiar(`${teseParaPeca(x.tese)}\n${refTemaRG(x)}`, "Tese e citação copiadas.") : copiar(`Questão: ${x.q}\n${refTemaRG(x)}`, "Questão e citação copiadas.")));
     $("#grg-socit").addEventListener("click", () => copiar(refTemaRG(x), "Citação copiada."));
     $("#grg-salvar").addEventListener("click", (e) => { alternarSalvo(chave, { k: "t", tp: "RG", n }, e.currentTarget); e.currentTarget.lastChild.textContent = P.salvos[chave] ? " Salvo" : " Salvar"; });
     $$("[data-tema-direto]", $("#gaveta-corpo")).forEach((b) => b.addEventListener("click", () => { const [tp, nn] = b.dataset.temaDireto.split("|"); abrirTema(tp, +nn); }));
