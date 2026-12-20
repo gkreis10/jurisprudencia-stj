@@ -5998,7 +5998,7 @@
   }
   function slidesSTJ(evs, pl, dsTop) {
     const teses = evs.filter((e) => (e.k === "julg" || e.k === "pub") && e.t.tese).slice(0, 2)
-      .map((e) => ({ trib: "STJ", kick: ` · ${e.k === "julg" ? "Repetitivo julgado" : "Tese publicada"} · ${e.t.tp} ${fmtNumProc(e.t.n)} · ${fmtData(e.d)}`, tit: cortar(e.t.q, 150), txt: cortar(e.t.tese, 230), href: "#", data: `data-tema-car="${esc(e.t.tp)}|${e.t.n}"`, pe: "Ver o tema", ar: `${e.t.tp}${e.t.n}`, ico: "repetitivos" }));
+      .map((e) => ({ trib: "STJ", kick: ` · ${e.k === "julg" ? "Repetitivo julgado" : "Tese publicada"} · ${e.t.tp || "Tema"} ${fmtNumProc(e.t.n)} · ${fmtData(e.d)}`, tit: cortar(e.t.q, 150), txt: cortar(e.t.tese, 230), href: "#", data: `data-tema-car="${esc(e.t.tp || "Tema")}|${e.t.n}"`, pe: "Ver o tema", ar: `${e.t.tp}${e.t.n}`, ico: "repetitivos" }));
     const pauta = unicos(pl.filter((p) => p.temas?.length), (p) => `${p.temas[0][1]}|${p.d}`).slice(0, 2)
       .map((p) => ({ trib: "STJ", kick: ` · Em pauta · ${D.orgaos[p.o] || p.o} · ${fmtData(p.d)}`, tit: `${p.temas[0][0] === "Controvérsia" ? "Controvérsia" : "Tema"} ${fmtNumProc(p.temas[0][1])} vai a julgamento`, txt: `${p.pet ? `${p.pet} no ` : ""}${p.p}${p.rel ? `, rel. Min. ${p.rel}` : ""}.`, href: "#pautas", pe: "Ver as pautas", ar: `p${p.temas[0][1]}`, ico: "pautas", relSTJ: p.rel }));
     const dest = (dsTop || []).slice(0, 2).map((r) => {
