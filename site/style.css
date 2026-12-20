@@ -1749,7 +1749,7 @@ html, body { overflow-x: clip; }
 .acordeao > summary > h3 { font-family: var(--ui); font-size: 16px; }
 /* Busca rápida que se abre a partir da lupa do topo */
 .topo-busca span, .topo-busca kbd { display: none; }
-.topo-busca { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 12px; }
+.topo-busca { width: 40px; min-width: 0; height: 40px; padding: 0; justify-content: center; border-radius: 12px; }
 body.br-aberta .topo-busca { visibility: hidden; }
 .br-pop { position: fixed; z-index: 70; top: var(--br-top, 16px); right: var(--br-dir, 16px); width: min(560px, calc(100vw - 16px)); animation: br-abre 240ms var(--ease-out); }
 .br-pop.sai { animation: br-fecha 150ms ease-in forwards; }
@@ -1795,3 +1795,5 @@ body.br-aberta .topo-busca { visibility: hidden; }
 .hero-v2 .stat .stat-ico.ico-azul { color: #9bb8ff; } .hero-v2 .stat .stat-ico.ico-lar { color: #ffb86b; }
 @media (hover: hover) and (pointer: fine) { .hero-v2 .stat:hover { background: rgb(255 255 255 / .1); } }
 @media (max-width: 900px) { .hero-v2 { grid-template-columns: 1fr; gap: 18px; padding: 24px 20px; } .hero-v2 h2 { font-size: 29px; } }
+.br-campo input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.mais-menu.esq { left: auto; right: 0; transform-origin: top right; }

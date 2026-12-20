@@ -155,7 +155,13 @@
   }
   // Menu "Mais": ações secundárias de uma ficha, para a fila de botões não pesar.
   const maisAcoes = (itens) => (itens.trim() ? `<details class="mais-acoes"><summary class="btn btn-claro btn-peq">Mais <span class="mais-pontos" aria-hidden="true">···</span></summary><div class="mais-menu">${itens}</div></details>` : "");
-  document.addEventListener("click", (e) => { document.querySelectorAll("details.mais-acoes[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".mais-menu > *")) d.open = false; }); });
+  document.addEventListener("click", (e) => {
+    document.querySelectorAll("details.mais-acoes[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".mais-menu > *")) d.open = false; });
+    // Perto da borda direita, o menu se abre para a esquerda.
+    const s = e.target.closest("details.mais-acoes > summary"); if (!s) return;
+    requestAnimationFrame(() => { const d = s.parentElement, m = d.querySelector(".mais-menu"); if (!d.open || !m) return; m.classList.remove("esq");
+      const lim = (d.closest(".gaveta") || document.documentElement).getBoundingClientRect().right; if (m.getBoundingClientRect().right > lim - 8) m.classList.add("esq"); });
+  });
   // Bloco de ficha que abre e fecha (Linha do tempo, Processos, Mais informações...).
   const secaoFicha = (tit, html, aberto = false) => `<details class="ficha-sec"${aberto ? " open" : ""}><summary><h3>${tit}</h3></summary>${html}</details>`;
   async function copiar(txt, msg = "Copiado.") {
