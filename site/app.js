@@ -1172,7 +1172,7 @@
   }
   // "Tema 399 do STF", "Tema 1.080/STJ", "Tema Repetitivo 1080": o número abre a ficha do tema sem sair da tela.
   function linkPrecedentes(html) {
-    return html.replace(/\b(Temas?(?:\s+(?:Repetitivos?|de\s+Repercuss[aã]o\s+Geral))?)(\s+(?:n\.?|nº|n\.º)?\s*)(\d{1,2}\.\d{3}|\d{1,4})(\s*\/\s*(?:STF|STJ)|\s+(?:do|da)\s+(?:STF|STJ|repercuss[aã]o\s+geral))?/gi, (m, rot, esp, n, suf) => {
+    return html.replace(/\b(Temas?(?:\s+(?:Repetitivos?|de\s+Repercuss[aã]o\s+Geral))?)(\s+(?:n\.?|nº|n\.º)?\s*)(\d{1,2}\.\d{3}|\d{1,4})(\s*(?:-\s*rg\s*)?\/\s*(?:STF|STJ)|\s+(?:do|da)\s+(?:STF|STJ|repercuss[aã]o\s+geral))?/gi, (m, rot, esp, n, suf) => {
       const stf = /stf|repercuss/i.test(`${rot} ${suf || ""}`);
       return `<button type="button" class="link-prec" data-abrir-precedente="${stf ? "RG" : "Tema"}|${n.replace(/\./g, "")}" title="Abrir o tema">${m}</button>`;
     });
@@ -1287,7 +1287,7 @@
       </div>
       ${blocoTese(r, [])}
       <h3>Ementa</h3>
-      <p class="verb-top verb-top-g">${esc(frase(cab))}</p>
+      <p class="verb-top verb-top-g">${linkPrecedentes(esc(frase(cab)))}</p>
       ${ementaHTML(corpo)}
       ${linhaRefs(r.em)}
       ${mencoes.length ? `<div class="mencoes"><b>A ementa menciona</b>${mencoes.map((k) => `<p><span>${esc(MOTIVOS[k])}.</span> ${esc(MOTIVOS_DICA[k])}</p>`).join("")}<p class="nota">Marcas automáticas, pelas palavras da ementa; confira no texto.</p></div>` : ""}
