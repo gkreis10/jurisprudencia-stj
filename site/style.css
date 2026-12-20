@@ -1796,7 +1796,7 @@ body.br-aberta .topo-busca { visibility: hidden; }
 @media (hover: hover) and (pointer: fine) { .hero-v2 .stat:hover { background: rgb(255 255 255 / .1); } }
 @media (max-width: 900px) { .hero-v2 { grid-template-columns: 1fr; gap: 18px; padding: 24px 20px; } .hero-v2 h2 { font-size: 29px; } }
 .br-campo input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
-.mais-menu.esq { left: auto; right: 0; transform-origin: top right; }
+.mais-menu.abre-esq { left: auto; right: 0; transform-origin: top right; }
 
 /* Linha do tempo: bolinhas centradas na linha */
 .tl::before { left: 11px; }
@@ -1857,6 +1857,17 @@ form.sv-nova.sv-pasta-card input { flex: 1; min-width: 0; }
 .sem-inf:not(.aberta) .nota-tese.curta { max-height: 6.4em; }
 #br-lupa { cursor: pointer; }
 /* Pesquisa: cartões de acórdão mostram mais da ementa; "Expandir ementas" mostra tudo */
-#view .lista .verb-top { -webkit-line-clamp: 5; max-width: 96ch; }
+#view .lista .verb-top { -webkit-line-clamp: 5; max-width: none; }
 body.ac-expandido #view .lista .verb-top { -webkit-line-clamp: unset; display: block; }
 body.ac-expandido #view .lista .expansivel { max-height: none; }
+/* Cartões das listas ocupam a largura toda: sem faixa vazia à direita */
+.lista .item .verb, .lista .item .texto-serif, .lista .item .tese, .lista .item .em-trecho, .lista .ncard .nota-tese { max-width: none; }
+#view .lista .verb-top[data-a] { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { #view .lista .verb-top[data-a]:hover { color: var(--pri-2); } }
+/* Ementa: subitens (3.1, 3.2) recuados sob o item */
+.ementa .em-p.num.sub { margin-left: 3.1em; }
+@media (max-width: 640px) { .ementa .em-p.num.sub { margin-left: 1.4em; } }
+/* Tema citado no texto: abre a ficha do tema */
+.link-prec { display: inline; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: var(--pri); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--pri) 45%, transparent); text-underline-offset: 2px; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .link-prec:hover { text-decoration-color: currentColor; } }
+.info-proc { margin: 14px 0 0; }

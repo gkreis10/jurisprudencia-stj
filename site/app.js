@@ -159,8 +159,8 @@
     document.querySelectorAll("details.mais-acoes[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".mais-menu > *")) d.open = false; });
     // Perto da borda direita, o menu se abre para a esquerda.
     const s = e.target.closest("details.mais-acoes > summary"); if (!s) return;
-    requestAnimationFrame(() => { const d = s.parentElement, m = d.querySelector(".mais-menu"); if (!d.open || !m) return; m.classList.remove("esq");
-      const lim = (d.closest(".gaveta") || document.documentElement).getBoundingClientRect().right; if (m.getBoundingClientRect().right > lim - 8) m.classList.add("esq"); });
+    requestAnimationFrame(() => { const d = s.parentElement, m = d.querySelector(".mais-menu"); if (!d.open || !m) return; m.classList.remove("abre-esq");
+      const lim = (d.closest(".gaveta") || document.documentElement).getBoundingClientRect().right; if (m.getBoundingClientRect().right > lim - 8) m.classList.add("abre-esq"); });
   });
   // Bloco de ficha que abre e fecha (Linha do tempo, Processos, Mais informações...).
   const secaoFicha = (tit, html, aberto = false) => `<details class="ficha-sec"${aberto ? " open" : ""}><summary><h3>${tit}</h3></summary>${html}</details>`;
@@ -1165,10 +1165,17 @@
       x = x.trim();
       if (!x || SEC_EM.test(x) || !(x.match(SEC_INLINE) || []).length) return [x];
       return x.replace(SEC_INLINE, (_, esp, r, nome) => `\n${r}. ${nome.toUpperCase()}\n`).split("\n")
-        .flatMap((l) => (SEC_EM.test(l.trim()) ? [l] : l.split(/\s(?=\d{1,2}\.\s+[A-ZÀ-Ý])/))).map((l) => l.trim());
+        .flatMap((l) => (SEC_EM.test(l.trim()) ? [l] : l.split(/\s(?=\d{1,2}\.(?:\d{1,2}\.?)?\s+[A-ZÀ-Ý])/))).map((l) => l.trim());
     }).filter(Boolean);
     const estruturada = ps.some((x) => SEC_EM.test(x));
     return { ps, estruturada };
+  }
+  // "Tema 399 do STF", "Tema 1.080/STJ", "Tema Repetitivo 1080": o número abre a ficha do tema sem sair da tela.
+  function linkPrecedentes(html) {
+    return html.replace(/\b(Temas?(?:\s+(?:Repetitivos?|de\s+Repercuss[aã]o\s+Geral))?)(\s+(?:n\.?|nº|n\.º)?\s*)(\d{1,2}\.\d{3}|\d{1,4})(\s*\/\s*(?:STF|STJ)|\s+(?:do|da)\s+(?:STF|STJ|repercuss[aã]o\s+geral))?/gi, (m, rot, esp, n, suf) => {
+      const stf = /stf|repercuss/i.test(`${rot} ${suf || ""}`);
+      return `<button type="button" class="link-prec" data-abrir-precedente="${stf ? "RG" : "Tema"}|${n.replace(/\./g, "")}" title="Abrir o tema">${m}</button>`;
+    });
   }
   function ementaHTML(corpo, termos = []) {
     const { ps, estruturada } = partesEmenta(corpo);
@@ -1179,14 +1186,15 @@
       const m = SEC_EM.exec(x);
       if (m) { sec = norm(m[2]); emTese = false; out.push(`<h4 class="em-sec">${esc(titSec(m[2].trim()))}</h4>`); return; }
       const num = /^((?:\d+\.)+\d*|[IVX]+\s*[-–.])\s+(.*)$/s.exec(x);
-      const corpoP = destacar(esc(num ? num[2] : x), termos);
+      const corpoP = linkPrecedentes(destacar(esc(num ? num[2] : x), termos));
+      const sub = !!num && /^\d+\.\d+/.test(num[1]);
       const ehRef = ehRefLinha(x);
       if (/^tese(s)? de julgamento|^teses?:/i.test(x)) emTese = true;
       else if (ehRefLinha(x)) emTese = false;
       const ehTese = emTese;
       const ehDisp = !estruturada ? i === ps.length - 1 && /(provid|conhecid|rejeitad|acolhid|denegad|concedid|prejudicad|homologad|julgad)[oa]s?\.?$/i.test(x) : /dispositivo/.test(sec) && /^(\d+\.\s*)?(agravo|recurso|embargos|ordem|habeas|pedido|a[cç][aã]o|conflito|reclama|mandado)/i.test(num ? num[2] : x);
       const cls = ehRef ? "em-ref" : ehTese ? "em-tese" : ehDisp ? "em-disp" : "";
-      out.push(`<p class="em-p${num ? " num" : ""}${cls ? ` ${cls}` : ""}">${num ? `<span class="em-n">${esc(num[1])}</span>` : ""}<span>${corpoP}</span></p>`);
+      out.push(`<p class="em-p${num ? " num" : ""}${sub ? " sub" : ""}${cls ? ` ${cls}` : ""}">${num ? `<span class="em-n">${esc(num[1])}</span>` : ""}<span>${corpoP}</span></p>`);
     });
     return `<div class="ementa${estruturada ? " estruturada" : ""}">${out.join("")}</div>`;
   }
@@ -1222,7 +1230,7 @@
         <span class="meta"><span>${esc(D.orgaos[r.o] || "")}</span>${r.rel ? `<span>Rel. ${esc(relatorFmt(r.rel))}</span>` : ""}${r.dd ? `<span>Julg. ${fmtData(r.dd)}</span>` : ""}<span>Publ. ${fmtData(r.dj)}</span></span></div>
       ${niv || motivos || areas ? `<div class="item-sel">${seloNivel(niv, r)}${motivos}${areas}</div>` : ""}
       ${blocoTese(r, termos, true)}
-      <p class="verb-top">${destacar(esc(frase(cab)), termos)}</p>
+      <p class="verb-top" data-a="abrir" title="Abrir o acórdão">${destacar(esc(frase(cab)), termos)}</p>
       ${temCorpo && trechoEmenta(corpo) ? `<p class="em-trecho">${destacar(esc(trechoEmenta(corpo)), termos)}</p>` : ""}
       ${temCorpo ? `<div class="expansivel"><div>${ementaHTML(corpo, termos)}</div></div>` : ""}
       ${dups}${linhaRefs(em)}
@@ -4596,15 +4604,12 @@
       <div class="tese"><b>${x.an ? "Resumo do julgado" : "Destaque"}</b>${(x.lg && teor[0] && x.an ? teor[0] : x.t).split("\n").map((l) => `<p>${esc(l)}</p>`).join("")}</div>
       <div class="acoes" style="margin:14px 0">
         ${noAcervo ? `<button type="button" class="btn btn-pri btn-peq" id="gi-ementa">Ementa do acórdão</button>` : ""}
-        ${x.tr ? `<button type="button" class="btn btn-claro btn-peq" data-ref="t:${x.tr}">Tema ${fmtNumProc(x.tr)}</button>` : ""}
-        ${x.p?.[0] ? `<button type="button" class="btn btn-claro btn-peq" data-proc="STJ|${esc(`${x.p[0].cl} ${x.p[0].n}`)}">Ficha do processo ${ico("seta")}</button>` : ""}
         <button type="button" class="btn btn-claro btn-peq" id="gi-copiar">${ico("copiar")} Copiar destaque e citação</button>
-        <button type="button" class="btn btn-claro btn-peq" id="gi-ref">${ico("citar")} Copiar só a citação</button>
-        <a class="btn btn-claro btn-peq" href="${URL_INFO(x.ed)}" target="_blank" rel="noopener">Informativo oficial ${ico("externo")}</a>
+        ${maisAcoes(`${x.tr ? `<button type="button" class="btn btn-claro btn-peq" data-ref="t:${x.tr}">Tema ${fmtNumProc(x.tr)}</button>` : ""}${x.p?.[0] ? `<button type="button" class="btn btn-claro btn-peq" data-proc="STJ|${esc(`${x.p[0].cl} ${x.p[0].n}`)}">Ficha do processo ${ico("seta")}</button>` : ""}<button type="button" class="btn btn-claro btn-peq" id="gi-ref">${ico("citar")} Copiar só a citação</button><a class="btn btn-claro btn-peq" href="${URL_INFO(x.ed)}" target="_blank" rel="noopener">Informativo oficial ${ico("externo")}</a>`)}
       </div>
-      ${teor[0] && !x.an ? `<h3>Informações do inteiro teor</h3><div class="texto-serif">${teor[0].split("\n").map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : ""}
-      <h3>Processo</h3><p class="texto-serif">${esc(x.proc || (/^s[úu]mula/i.test(x.tema || "") ? "Enunciado de súmula aprovado pelo STJ." : x.an ? "A nota não indica o número do processo." : "Processo em segredo de justiça."))}</p>
-      ${teor[1] ? `<h3>Informações adicionais</h3><div class="texto-serif">${teor[1].split("\n").map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : ""}`);
+      ${teor[0] && !x.an ? secaoFicha("Informações do inteiro teor", `<div class="texto-serif">${teor[0].split("\n").map((l) => `<p>${esc(l)}</p>`).join("")}</div>`) : ""}
+      <p class="nota info-proc"><b>Processo:</b> ${esc(x.proc || (/^s[úu]mula/i.test(x.tema || "") ? "Enunciado de súmula aprovado pelo STJ." : x.an ? "A nota não indica o número do processo." : "Processo em segredo de justiça."))}</p>
+      ${teor[1] ? secaoFicha("Informações adicionais", `<div class="texto-serif">${teor[1].split("\n").map((l) => `<p>${esc(l)}</p>`).join("")}</div>`) : ""}`);
     $("#gi-copiar").addEventListener("click", () => copiar(citInfo(x), "Destaque e citação copiados."));
     $("#gi-ref").addEventListener("click", () => copiar(refInfo(x), "Citação copiada."));
     $("#gi-ementa")?.addEventListener("click", () => abrirAcordao({ id: noAcervo[4], m: ix.m[noAcervo[2]], o: ix.o[noAcervo[3]], cl: x.p[0].cl, n: noAcervo[0] }));
