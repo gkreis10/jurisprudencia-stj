@@ -1797,3 +1797,60 @@ body.br-aberta .topo-busca { visibility: hidden; }
 @media (max-width: 900px) { .hero-v2 { grid-template-columns: 1fr; gap: 18px; padding: 24px 20px; } .hero-v2 h2 { font-size: 29px; } }
 .br-campo input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
 .mais-menu.esq { left: auto; right: 0; transform-origin: top right; }
+
+/* Linha do tempo: bolinhas centradas na linha */
+.tl::before { left: 11px; }
+.tl li::before { box-sizing: border-box; width: 14px; height: 14px; left: 1px; top: 4px; }
+/* Meu radar numa tela só */
+.rd2 { max-width: 920px; }
+.rd2-add { margin-bottom: 22px; }
+.rd2-campo { display: flex; gap: 8px; }
+.rd2-campo input { flex: 1; min-width: 0; font-size: 16px; }
+.rd2-add .nota { margin: 8px 2px 0; }
+.rd2-sec { margin-bottom: 26px; }
+.rd2-cab { display: flex; align-items: baseline; gap: 10px; margin: 0 4px 10px; }
+.rd2-cab h2 { margin: 0; font: 650 17px/1.3 var(--ui); }
+.rd2-cab .n { font-size: 13px; color: var(--tx-3); font-variant-numeric: tabular-nums; }
+.rd2-cab .dir { margin-left: auto; }
+.rd2-novas { list-style: none; margin: 0; padding: 4px 0; }
+.rd2-novas li + li { border-top: 1px solid var(--linha); }
+.rd2-nova, .rd2-pasta { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 0; background: transparent; font: inherit; color: var(--tx); text-align: left; cursor: pointer; transition: background-color 150ms ease; }
+@media (hover: hover) and (pointer: fine) { .rd2-nova:hover, .rd2-pasta:hover { background: var(--sup-2); } }
+.rd2-nova:active, .rd2-pasta:active { background: var(--sup-3); }
+.rd2-nova .ponto { flex: none; }
+.rd2-nova-txt { flex: 1; min-width: 0; }
+.rd2-nova-txt b { display: block; font-size: 14.5px; font-weight: 600; }
+.rd2-nova-txt span { display: block; font-size: 13px; color: var(--tx-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd2-tag { flex: none; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--sup-3); color: var(--tx-2); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd2-tag.t-assunto { background: var(--pri-bg); color: var(--pri); }
+.rd2-tag.t-tema { background: var(--rel-bg); color: var(--rel); }
+.rd2-tag.t-processo { background: var(--acomp-bg); color: var(--acomp); }
+.rd2-tag.t-oab { background: var(--ok-bg); color: var(--ok); }
+.rd2-d { flex: none; font-size: 12.5px; color: var(--tx-3); font-variant-numeric: tabular-nums; }
+.rd2-pastas { padding: 4px 0; }
+.rd2-pasta + .rd2-pasta { border-top: 1px solid var(--linha); }
+.rd2-pasta-ico { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--sup-3); color: var(--tx-2); }
+.rd2-pasta-ico svg { width: 18px; height: 18px; }
+.rd2-pasta-tit { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.rd2-seta { color: var(--tx-3); display: grid; }
+.rd2-seta svg { width: 16px; height: 16px; }
+.rd2-emdia { margin: 4px 4px 0; }
+.rd2-resumo { margin: 0 0 12px; color: var(--tx-2); font-size: 14px; }
+@media (max-width: 640px) { .rd2-nova .rd2-tag { display: none; } .rd2-pasta .rd2-d { display: none; } .rd2-campo { flex-direction: column; } }
+/* Salvos sem barra lateral */
+.sv.sv2 { display: block; max-width: 980px; }
+.sv2 .sv-voltar { margin-bottom: 4px; font-size: 13.5px; }
+.sv2 .sv-avals { margin: 4px 0 14px; }
+.sv-pasta-nova { border-style: dashed; background: transparent; box-shadow: none; color: var(--tx-2); }
+.sv-pasta-alerta .sv-pasta-ico { background: var(--rel-bg); color: var(--rel); }
+form.sv-nova.sv-pasta-card { gap: 8px; }
+form.sv-nova.sv-pasta-card input { flex: 1; min-width: 0; }
+.sv-compacto .salvo-org .sv-aval button:not([aria-pressed="true"]) { display: none; }
+.sv-compacto .salvo-org .sv-anotar { display: none; }
+/* Resumo da semana como os Destaques: o item vem fechado, só com o título */
+.ncard-sem:not(.aberta) > :not(.nota-cab):not(.nota-datas):not(.nota-tema) { display: none; }
+.ncard-sem .nota-tema button { display: flex; width: 100%; align-items: flex-start; gap: 10px; text-align: left; }
+.ncard-sem .nota-tema button::after { content: ""; flex: none; width: 7px; height: 7px; margin: 8px 4px 0 auto; border-right: 2px solid var(--tx-3); border-bottom: 2px solid var(--tx-3); transform: rotate(45deg); transition: transform 200ms var(--ease-out); }
+.ncard-sem.aberta .nota-tema button::after { transform: rotate(-135deg); margin-top: 11px; }
+.ncard-sem:not(.aberta) { padding-bottom: 14px; }
+@media (prefers-reduced-motion: reduce) { .ncard-sem .nota-tema button::after { transition: none; } }

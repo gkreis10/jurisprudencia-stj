@@ -3835,6 +3835,36 @@
         <div class="acoes"><a class="link-acao" href="${URLS.processo(o.reg)}" target="_blank" rel="noopener">Consulta processual ${ico("externo")}</a>${por}
           <span class="dir">${botaoSalvar(`p:${o.reg}|${o.d}`, { k: "p", p: o.p, pet: o.pet, d: o.d, o: o.o, rel: o.rel, reg: o.reg, temas: o.temas })}</span></div></li>`;
   }
+  // Linha curta de uma novidade do radar: título e uma frase.
+  function resumoItemRadar(it) {
+    const o = it.obj || {};
+    let tit = "", txt = "";
+    if (it.tipo === "tema") { tit = `${o.tp} ${o.n}`; txt = it.pauta ? `Em pauta em ${fmtData(it.pauta.d)} · ${o.q || ""}` : o.tese ? `Tese: ${o.tese}` : o.q || ""; }
+    if (it.tipo === "acordao") { tit = `${o.cl} ${fmtNumProc(o.n)} · ${D.orgaos[o.o] || ""}`; txt = frase(o.h || ""); }
+    if (it.tipo === "pauta") { tit = `${o.p}${o.pet ? " (" + o.pet + ")" : ""} em pauta`; txt = `${fmtDiaL(o.d)} · ${D.orgaos[o.o] || ""}${o.rel ? ` · Rel. ${o.rel}` : ""}`; }
+    if (it.tipo === "djen") { tit = `${o.p} · acórdão publicado`; txt = `${o.r || ""} ${o.t || ""}`; }
+    if (it.tipo === "mono") { tit = `${tituloMono(o)} · decisão monocrática`; txt = desfechoMono(o); }
+    if (it.tipo === "temarg") { tit = `Tema ${fmtNumProc(o.n)}/STF`; txt = o.tese ? `Tese: ${o.tese}` : o.q || ""; }
+    if (it.tipo === "infostf") { tit = `Informativo STF ${o.n || ""}`.trim(); txt = o.t || ""; }
+    if (it.tipo === "sumstf") { tit = `${o._rot || "Súmula"}/STF`; txt = o.t || ""; }
+    if (it.tipo === "pautastf") { tit = `${o.cl || ""} ${o.num || ""} em pauta`.trim(); txt = o.sessao?.nome || ""; }
+    if (it.tipo === "informativo") { tit = "Nota do Informativo"; txt = o.tema || o.t || ""; }
+    if (!tit) tit = TIPO_RADAR[it.tipo] || "Novidade";
+    return [tit, txt];
+  }
+  // Citação pronta de uma novidade do radar, quando o tipo permite.
+  function refItemRadar(it) {
+    const o = it.obj;
+    try {
+      if (it.tipo === "acordao") return citavel(o) ? citacao(o) : "";
+      if (it.tipo === "tema") return `${o.tese ? `${teseParaPeca(o.tese)}\n` : ""}${refTemaSTJ(o)}`;
+      if (it.tipo === "temarg") return `${o.tese ? `${teseParaPeca(o.tese)}\n` : ""}${refTemaRG(o)}`;
+      if (it.tipo === "informativo") return citInfo(o);
+      if (it.tipo === "infostf") return refInfoSTF(o);
+    } catch { /* item sem dados para citar */ }
+    return "";
+  }
+
   function itemRadarLinha(it, termos) {
     const o = it.obj;
     const novo = it.novo ? '<span class="selo novo">Novo</span>' : "";
@@ -3901,283 +3931,82 @@
       gravarHash("radar", {});
     }
     if (p.get("aba") === "salvos") { location.replace("#salvos"); return; } // endereço antigo: os salvos têm aba própria
-    // Quatro abas: Novidades (o que surgiu), Assuntos (panorama), Processos e OAB. Cada aba tem o próprio
-    // campo para acrescentar o que se acompanha; nada mais fica empilhado no alto da página.
-    const ABAS = [["novidades", "Novidades"], ["assunto", "Assuntos"], ["processos", "Processos"], ...(comSTJ() ? [["oab", "OAB"]] : [])];
-    const aba = ABAS.some(([k]) => k === p.get("aba")) ? p.get("aba") : "novidades";
-    const F = { nivel: "", tipo: "", area: "", termo: "", s: "pasta" };
-    const contAba = { assunto: P.termos.length, processos: P.procs.length, oab: P.oabs.length };
-    main.innerHTML = `
-      <div class="barra-filtros rd-abas">
-        <div class="segmentos" role="tablist">${ABAS.map(([k, r]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${r}${contAba[k] ? ` <span class="n">${contAba[k]}</span>` : ""}</button>`).join("")}</div>
-        <button type="button" class="btn btn-fant btn-peq" id="rd-visto" hidden>Marcar tudo como visto</button>
-      </div>
-      <div class="rd-gerir rd-aba-${aba}" id="rd-gerir-area"></div>
-      <div class="fd-filtros filtros-lista" id="rd-pil" hidden></div>
-      <div id="rd-corpo" class="rd-aba-${aba}" style="margin-top:6px"></div>
-      <p class="rd-mais"><button type="button" class="link-acao" id="rd-link">${ico("link")} Copiar link com o que você acompanha</button><button type="button" class="link-acao" id="rd-copia">${ico("arquivo")} Cópia de segurança</button></p>`;
-    const SUGESTOES = !comSTJ() ? ['"liberdade de expressão"', '"direito à saúde"', '"imunidade tributária"', '"improbidade administrativa"', '"ICMS"', '"servidor público"', '"tema 69"'] : ['"prescrição intercorrente"', '"plano de saúde"', '"dano moral" e "in re ipsa"', '"honorários advocatícios"', '"recuperação judicial"', '"alimentos"', '"bem de família"', '"execução fiscal"'];
-    const CFG = {
-      assunto: { k: "termos", ph: comSTJ() ? 'Ex.: "prescrição intercorrente"' : 'Ex.: "liberdade de expressão"', rot: "Acompanhar um assunto", nota: 'Aceita "expressão exata", e, ou, não, prescri* (todas as formas da palavra) e tema 1234.' },
-      processos: { k: "procs", ph: comSTJ() ? "Ex.: REsp 2222623" : "Ex.: ADI 7903", rot: "Acompanhar um processo", nota: comSTJ() ? "Avisa quando entrar em pauta, tiver acórdão ou decisão monocrática, ou for ligado a um tema." : "Avisa quando entrar em pauta ou for citado no Informativo do STF." },
-      oab: { k: "oabs", ph: "Ex.: RS 12345", rot: "Acompanhar uma OAB", nota: "Mostra os processos dessa OAB nas próximas pautas." },
-    };
-    const gerir = () => {
-      const area = $("#rd-gerir-area", main);
-      if (aba === "novidades") {
-        const partes = [[P.termos.length, "assunto", "assuntos", "assunto"], [P.procs.length, "processo", "processos", "processos"], [P.oabs.length, "OAB", "OABs", "oab"]].filter(([n]) => n);
-        area.innerHTML = partes.length ? `<p class="nota rd-resumo">Você acompanha ${partes.map(([n, s1, s2, k]) => `<button type="button" class="link-acao" data-ir-aba="${k}">${n} ${n === 1 ? s1 : s2}</button>`).join(", ")}.</p>` : "";
-        return;
-      }
-      const c = CFG[aba], lista = P[c.k];
-      const sug = aba === "assunto" ? SUGESTOES.filter((x) => !P.termos.includes(x)).slice(0, 5) : [];
-      area.innerHTML = `<form class="adicionar rd-add" data-lista="${c.k}"><input placeholder='${esc(c.ph)}' aria-label="${c.rot}"><button class="btn btn-pri" type="submit">${ico("mais1")} Acompanhar</button></form>
-        <p class="nota">${c.nota}</p>
-        ${lista.length ? `<div class="tags rd-tags">${lista.map((v, i) => `<span class="tag t-${c.k}${aba === "assunto" && v === (D.radarPan || P.termos[0]) ? " atual" : ""}">${aba === "assunto" ? `<button type="button" class="tag-txt" data-pan-sel="${esc(v)}">${esc(v.replace(/"/g, ""))}</button>` : esc(v)}<button type="button" data-rm="${c.k}|${i}" aria-label="Deixar de acompanhar ${esc(v)}">${ico("x")}</button></span>`).join("")}</div>` : ""}
-        ${sug.length && P.termos.length < 3 ? `<div class="chips rd-sug"><span class="nota">Sugestões:</span>${sug.map((x) => `<button type="button" class="chip" aria-pressed="false" data-sug='${esc(x)}'>${ico("mais1")} ${esc(x.replace(/"/g, ""))}</button>`).join("")}</div>` : ""}`;
-    };
-    gerir();
-    $("#rd-gerir-area", main).addEventListener("submit", (e) => {
-      const f = e.target.closest("form.adicionar"); if (!f) return;
-      e.preventDefault();
-      const k = f.dataset.lista, inp = $("input", f); let v = inp.value.trim(); if (!v) return;
-      if (k === "oabs") { const o = normOAB(v); if (!o) return toast("Informe UF e número, por exemplo RS 12345."); v = o; }
-      if (k === "procs" && !digitos(v)) return toast("Informe o número do processo.");
-      if (!P[k].includes(v)) P[k].push(v);
-      if (k === "termos") D.radarPan = v;
-      salvarP(); atualizarContadorRadar(); vRadar(main, new URLSearchParams(`aba=${aba}`));
+    // Meu radar numa tela só: um campo para acompanhar qualquer coisa (assunto, tema, processo ou OAB),
+    // as novidades desde a última visita e, abaixo, cada item acompanhado como uma pasta que se abre ao lado.
+    const ehTema = (v) => /^\s*tema\s*:?\s*\d+\s*$/i.test(v);
+    const tipoDe = (v) => (/^\s*oab\b/i.test(v) || /^\s*[a-z]{2}[\s/-]*\d{3,7}\s*$/i.test(v) ? "oab" : ehTema(v) ? "tema"
+      : /^\s*(resp|aresp|agint|agrg|edcl|eresp|earesp|hc|rhc|rms|ms|cc|rcl|ar|pet|apn|re|are|adi|adc|adpf|ado)\b/i.test(v) || /^\s*[\d.\-/\s]{5,}$/.test(v) ? "processo" : "assunto");
+    const ROT = { assunto: "Assunto", tema: "Tema", processo: "Processo", oab: "OAB" };
+    const acomp = () => [...P.termos.map((v) => ({ v, k: "termos", tp: ehTema(v) ? "tema" : "assunto" })), ...P.procs.map((v) => ({ v, k: "procs", tp: "processo" })), ...P.oabs.map((v) => ({ v, k: "oabs", tp: "oab" }))];
+    const nomeDe = (a) => (a.tp === "oab" ? `OAB ${a.v}` : a.tp === "processo" ? a.v.replace(/\d{4,}/, (n) => fmtNumProc(n)) : a.tp === "tema" ? a.v.replace(/^\s*tema\s*:?\s*/i, "Tema ") : a.v.replace(/"/g, ""));
+    const nomeCurto = (v) => { const a = acomp().find((x) => x.v === v); return a ? nomeDe(a) : v; };
+    const DICA = "Digite um assunto, um tema, um processo ou uma OAB: o site reconhece sozinho o que é.";
+    main.innerHTML = `<div class="rd2">
+      <form class="card card-pad rd2-add" id="rd2-f" autocomplete="off">
+        <div class="rd2-campo"><input id="rd2-q" placeholder='Assunto, "tema 1234", REsp 2222623 ou OAB RS 12345' aria-label="O que acompanhar" aria-describedby="rd2-tipo"><button class="btn btn-pri" type="submit">${ico("mais1")} Acompanhar</button></div>
+        <p class="nota" id="rd2-tipo">${DICA}</p>
+      </form>
+      <section class="rd2-sec"><div class="rd2-cab"><h2>Novidades desde a sua última visita</h2><span class="n" id="rd2-nn"></span><button type="button" class="link-acao dir" id="rd2-visto" hidden>Marcar tudo como visto</button></div><div id="rd2-novas">${esqueleto()}</div></section>
+      <section class="rd2-sec" id="rd2-sec-lista"><div class="rd2-cab"><h2>O que você acompanha</h2><span class="n">${fmtInt(acomp().length)}</span></div><div id="rd2-lista" class="card rd2-pastas"></div></section>
+      <p class="rd-mais"><button type="button" class="link-acao" id="rd-link">${ico("link")} Copiar link com o que você acompanha</button><button type="button" class="link-acao" id="rd-copia">${ico("arquivo")} Cópia de segurança</button></p></div>`;
+    const q = $("#rd2-q", main), dica = $("#rd2-tipo", main);
+    q.addEventListener("input", () => { const v = q.value.trim(); dica.textContent = v ? `Será acompanhado como ${ROT[tipoDe(v)].toLowerCase()}.` : DICA; });
+    $("#rd2-f", main).addEventListener("submit", (e) => {
+      e.preventDefault(); let v = q.value.trim(); if (!v) return;
+      const tp = tipoDe(v);
+      if (tp === "oab") { const o = normOAB(v.replace(/^\s*oab\s*/i, "")); if (!o) return toast("Informe a UF e o número da OAB, por exemplo RS 12345."); v = o; if (!P.oabs.includes(v)) P.oabs.push(v); }
+      else if (tp === "processo") { if (!digitos(v)) return toast("Informe o número do processo."); if (!P.procs.includes(v)) P.procs.push(v); }
+      else { if (tp === "tema") v = `tema ${v.replace(/\D/g, "")}`; if (!P.termos.includes(v)) P.termos.push(v); }
+      salvarP(); atualizarContadorRadar(); toast(`Acompanhando ${nomeDe({ v, tp })}.`); vRadar(main, new URLSearchParams());
     });
-    $("#rd-gerir-area", main).addEventListener("click", (e) => {
-      const ir = e.target.closest("[data-ir-aba]"); if (ir) { gravarHash("radar", { aba: ir.dataset.irAba }); return vRadar(main, new URLSearchParams(`aba=${ir.dataset.irAba}`)); }
-      const s = e.target.closest("[data-sug]");
-      if (s) { P.termos.push(s.dataset.sug); D.radarPan = s.dataset.sug; salvarP(); atualizarContadorRadar(); return vRadar(main, new URLSearchParams(`aba=${aba}`)); }
-      const sel = e.target.closest("[data-pan-sel]");
-      if (sel) { D.radarPan = sel.dataset.panSel; gerir(); return renderPanorama($("#rd-corpo", main)); }
-      const b = e.target.closest("[data-rm]"); if (!b) return;
-      const [k, i] = b.dataset.rm.split("|"); const [v] = P[k].splice(+i, 1); salvarP(); atualizarContadorRadar();
-      toast(`Deixou de acompanhar ${v.replace(/"/g, "")}.`, { rot: "Desfazer", fn: () => { P[k].splice(+i, 0, v); salvarP(); atualizarContadorRadar(); vRadar(main, new URLSearchParams(`aba=${aba}`)); } });
-      vRadar(main, new URLSearchParams(`aba=${aba}`));
-    });
-    $("#rd-copia").addEventListener("click", () => gerenciarPastas(true));
-    $("#rd-link").addEventListener("click", () => {
+    $("#rd-copia", main).addEventListener("click", () => gerenciarPastas(true));
+    $("#rd-link", main).addEventListener("click", () => {
       const cod = btoa(unescape(encodeURIComponent(JSON.stringify({ termos: P.termos, procs: P.procs, oabs: P.oabs }))));
       copiar(`${location.origin}${location.pathname}#radar?importar=${encodeURIComponent(cod)}`, "Link copiado. Quem o receber verá o que você acompanha.");
     });
-    $$("[data-aba]", main).forEach((b) => b.addEventListener("click", () => { gravarHash("radar", { aba: b.dataset.aba }); vRadar(main, new URLSearchParams(`aba=${b.dataset.aba}`)); }));
-    let contNv = {}, contTp = {}, contAr = {};
-    const pil = pilulas($("#rd-pil", main), [
-      { rot: "Prioridade", tipo: "um", get: () => F.nivel, set: (v) => (F.nivel = v), opcoes: () => [{ v: "", t: "Todas", n: contNv[""] }, { v: "novo", t: "Só novos", n: contNv.novo },
-        { v: "alta", t: "Alta", n: contNv.alta, ponto: "alta" }, { v: "rel", t: "Relevante", n: contNv.rel, ponto: "rel" }, { v: "acomp", t: "Acompanhar", n: contNv.acomp, ponto: "acomp" }],
-        nota: "Alta: tema em pauta ou movimentado há menos de 30 dias, processo seu em pauta ou acórdão de alta relevância. Relevante: tema em andamento, acórdão relevante ou publicado no seu processo." },
-      { rot: "Tipo", tipo: "varios", get: () => F.tipo, set: (v) => (F.tipo = v), opcoes: () => [{ v: "", t: "Tudo" }, ...[["tema", "Repetitivos"], ["temarg", "Repercussão geral"], ["acordao", "Acórdãos"], ["informativo", "Informativo"], ["infostf", "Informativo do STF"], ["sumstf", "Súmulas do STF"], ["pauta", "Pautas"], ["pautastf", "Pauta do STF"], ["djen", "Publicações no DJEN"]].filter(([k]) => contTp[k]).map(([k, t]) => ({ v: k, t, n: contTp[k] }))] },
-      { rot: "Assunto", tipo: "varios", get: () => F.termo, set: (v) => (F.termo = v), opcoes: () => [{ v: "", t: "Todos" }, ...[...new Set(lista.map((x) => x.termo))].map((x) => ({ v: x, t: x }))] },
-      { rot: "Matéria", tipo: "materia", get: () => F.area, set: (v) => (F.area = v), cont: () => contAr },
-      defOrdem(() => F.s, (v) => (F.s = v), [{ v: "pasta", t: "Em pastas" }, { v: "pri", t: "Prioridade" }, { v: "rec", t: "Mais recentes" }, { v: "termo", t: "Assunto acompanhado" }],
-        "Em pastas: uma pasta para cada assunto, processo ou OAB acompanhado, com o que é novo primeiro. Prioridade: primeiro o que é novo desde a sua última visita, depois por nível (alta, relevante, acompanhar) e data."),
-    ], () => { pgRd.pag = 1; desenhar(); });
-    $("#rd-visto", main).addEventListener("click", () => { P.vistoEm = hojeISO(); salvarP(); atualizarContadorRadar(); render(); toast("Tudo marcado como visto."); });
-
-    let lista = [];
-    const pgRd = paginador("rd", () => desenhar(), "#rd-corpo");
-    async function render() {
-      const corpo = $("#rd-corpo", main);
-      if (aba === "assunto") { $("#rd-pil", main).hidden = true; $("#rd-visto", main).hidden = true; return renderPanorama(corpo); }
-      if (aba === "processos" || aba === "oab") return renderPorItem(corpo, aba === "oab" ? P.oabs : P.procs);
-      if (!P.termos.length && !P.procs.length && !P.oabs.length) {
-        $("#rd-pil", main).hidden = true; $("#rd-visto", main).hidden = true;
-        corpo.innerHTML = vazio("radar", "Seu radar está vazio", "Escolha o que acompanhar nas abas Assuntos, Processos ou OAB. As novidades aparecem aqui, por prioridade, com o que é novo desde a sua última visita.");
-        return;
-      }
-      corpo.innerHTML = esqueleto();
-      const [t, pl] = comSTJ() ? await Promise.all([temas(), pautas()]) : [{ idx: new Map() }, []];
-      lista = await calcularRadar();
-      for (const it of lista) if (it.tipo === "pauta" && it.obj.temas?.length) { const [tp, n] = it.obj.temas[0]; it.temaObj = t.idx.get(`${tp}-${n}`); }
-      void pl;
-      $("#rd-pil", main).hidden = false; $("#rd-visto", main).hidden = false;
-      pgRd.pag = 1; desenhar();
+    if (!acomp().length) {
+      $("#rd2-novas", main).innerHTML = vazio("radar", "Seu radar está vazio", "Digite acima o que você quer acompanhar. As novidades aparecem aqui, e cada item vira uma pasta logo abaixo.");
+      $("#rd2-sec-lista", main).hidden = true; return;
     }
-    function desenhar() {
-      contTp = {}; lista.filter((x) => temV(F.termo, x.termo)).forEach((x) => (contTp[x.tipo] = (contTp[x.tipo] || 0) + 1));
-      const base = lista.filter((x) => temV(F.tipo, x.tipo) && temV(F.termo, x.termo));
-      contNv = { "": base.length, novo: 0, alta: 0, rel: 0, acomp: 0 }; base.forEach((x) => { contNv[x.nivel]++; if (x.novo) contNv.novo++; });
-      const b2 = base.filter((x) => !F.nivel || (F.nivel === "novo" ? x.novo : x.nivel === F.nivel));
-      contAr = contarMat(b2, areasItem, subsItem);
-      pil.desenhar();
-      const vis = b2.filter((x) => casaMat(F.area, areasItem(x), subsItem(x)));
-      if (F.s === "rec") vis.sort((a, b) => String(b.dNovo || b.d).localeCompare(String(a.dNovo || a.d)));
-      if (F.s === "termo") vis.sort((a, b) => a.termo.localeCompare(b.termo, "pt-BR") || (ordNivel(a.nivel) - ordNivel(b.nivel)));
-      const termos = [...new Set(vis.map((x) => x.termo))].flatMap((q) => (/^tema\s*:?\s*\d+$/i.test(q.trim()) ? [] : Busca.compilar(q).termos));
-      const corpo = $("#rd-corpo", main);
-      corpo.innerHTML = `
-        <div class="barra-res"><p><b>${fmtInt(vis.length)}</b> resultado(s) · novidades contadas desde ${fmtData(P.vistoEm)}</p></div>
-        ${vis.length && F.s === "pasta" ? pastasRadar(vis, termos) : vis.length ? `<ol class="lista" id="rd-lista">${pgRd.fatia(vis).map((x) => itemRadarLinha(x, termos)).join("")}</ol>${pgRd.html(vis.length)}` : vazio("radar", "Nada neste filtro", "Volte a Prioridade para “Todas” e o Tipo para “Tudo”, ou escolha outro assunto acompanhado.")}`;
-      const ul = $("#rd-lista", main); if (ul) ligarCards(ul);
-      $$(".rd-grupo .lista", main).forEach((l) => ligarCards(l));
-      $$("[data-pasta-mais]", main).forEach((b) => b.addEventListener("click", () => { b.closest(".rd-grupo").classList.add("tudo"); b.remove(); }));
-    }
-    // Novidades em pastas: uma por assunto, processo ou OAB acompanhado; as com novidades vêm primeiro.
-    function pastasRadar(vis, termos) {
-      const por = new Map(); vis.forEach((x) => { if (!por.has(x.termo)) por.set(x.termo, []); por.get(x.termo).push(x); });
-      const novos = (its) => its.filter((y) => y.novo).length;
-      const grupos = [...por].sort((a, b) => (novos(b[1]) - novos(a[1])) || (b[1].length - a[1].length));
-      return grupos.map(([v, its], gi) => {
-        const tipo = P.procs.includes(v) ? "Processo" : P.oabs.includes(v) ? "OAB" : "Assunto";
-        const nome = tipo === "OAB" ? `OAB ${v}` : tipo === "Processo" ? v.replace(/\d{4,}/, (n) => fmtNumProc(n)) : v.replace(/"/g, "");
-        const nv = novos(its), MAX = 6;
-        return `<details class="pasta rd-grupo"${gi < 4 || nv ? " open" : ""}><summary><span class="rd-grupo-tit">${esc(nome)}</span><span class="rd-grupo-tipo">${tipo}</span>${nv ? `<span class="selo pri">${nv} ${nv === 1 ? "novo" : "novos"}</span>` : ""}<span class="rd-grupo-n">${fmtInt(its.length)}</span></summary>
-          <ol class="lista">${its.map((x, i) => itemRadarLinha(x, termos).replace(/^\s*<li class="/, i >= MAX ? '<li class="rd-extra ' : '<li class="')).join("")}</ol>
-          ${its.length > MAX ? `<button type="button" class="link-acao rd-mais-itens" data-pasta-mais>Ver os outros ${fmtInt(its.length - MAX)}</button>` : ""}</details>`;
-      }).join("");
-    }
-    // Processos e OABs: um bloco por item acompanhado, com o que apareceu sobre ele.
-    async function renderPorItem(corpo, itens) {
-      $("#rd-pil", main).hidden = true; $("#rd-visto", main).hidden = true;
-      if (!itens.length) { corpo.innerHTML = vazio("radar", aba === "oab" ? "Nenhuma OAB acompanhada" : "Nenhum processo acompanhado", aba === "oab" ? "Informe acima a UF e o número da OAB para ver os processos dela nas próximas pautas." : "Informe acima a classe e o número do processo, como REsp 2222623."); return; }
-      corpo.innerHTML = esqueleto();
-      const todos = await calcularRadar();
-      if (viewAtual !== "radar") return;
-      corpo.innerHTML = itens.map((v) => {
-        const its = todos.filter((x) => x.termo === v).sort((a, b) => String(b.dNovo || b.d).localeCompare(String(a.dNovo || a.d)));
-        const num = digitos(v);
-        return `<details class="pasta rd-item"${its.length ? " open" : ""}>
-          <summary class="rd-item-cab"><h3>${esc(aba === "oab" ? `OAB ${v}` : v.replace(/\d{4,}/, (n) => fmtNumProc(n)))}</h3>
-            <span class="nota">${its.length ? `${its.length} ${its.length === 1 ? "registro" : "registros"}` : "Nada recente na base"}</span>
-            ${aba !== "oab" && comSTJ() ? `<a class="link-acao dir" href="#pesquisa?q=${encodeURIComponent(num)}&p=todo">Pesquisar nos acórdãos ${ico("seta")}</a>` : ""}</summary>
-          ${its.length ? `<ol class="lista">${its.slice(0, 6).map((x) => itemRadarLinha(x, [])).join("")}</ol>` : `<p class="nota rd-item-vazio">${aba === "oab" ? "Nenhum processo dessa OAB nas pautas publicadas." : "Sem pauta, acórdão, decisão ou vínculo com tema encontrados. O site avisa quando surgir algo."}</p>`}
-        </details>`;
-      }).join("");
-      $$(".lista", corpo).forEach((ul) => ligarCards(ul));
-    }
-    // Panorama: o estado da jurisprudência do STJ sobre cada assunto acompanhado.
-    async function renderPanorama(corpo) {
-      if (!P.termos.length) {
-        corpo.innerHTML = vazio("radar", "Nenhum assunto acompanhado", `O panorama reúne, para cada assunto, as teses repetitivas, os temas pendentes, as súmulas, a Jurisprudência em Teses, as notas do Informativo e os acórdãos recentes. Adicione um assunto acima${P.procs.length || P.oabs.length ? "; processos e OABs aparecem em “Novidades”" : ""}.`);
-        return;
-      }
-      const sel = P.termos.includes(D.radarPan) ? D.radarPan : P.termos[0];
-      corpo.innerHTML = esqueleto();
-      if (!comSTJ()) return renderPanoramaSTF(corpo, sel, false);
-      const [t, ix, pl, inf, sm, jt] = await Promise.all([temas(), indice(), pautas(), informativos().catch(() => []), sumulas().catch(() => []), tesesJT().catch(() => [])]);
-      const tm = /^tema\s*:?\s*(\d+)$/i.exec(sel.trim());
-      const cons = tm ? null : Busca.compilar(sel);
-      const casa = (txt) => cons.testa(txt);
-      const emPauta = temasEmPauta(pl);
-      const temasA = t.filter((x) => (x.tp === "Tema" || x.tp === "IAC") && (tm ? x.tp === "Tema" && x.n === +tm[1] : casa(x._n)));
-      const firmadas = temasA.filter((x) => x.tese && x._g !== "cancelado").sort((a, b) => String(b.julg || b._mov).localeCompare(String(a.julg || a._mov)));
-      const pendentes = temasA.filter((x) => !x.tese && x._g === "andamento").sort((a, b) => (!!emPauta.get(`${b.tp}-${b.n}`) - !!emPauta.get(`${a.tp}-${a.n}`)) || String(b._mov).localeCompare(String(a._mov)));
-      const sums = tm ? [] : sm.filter((x) => casa(x._n)).sort((a, b) => ((a.sit === "cancelada") - (b.sit === "cancelada")) || b.n - a.n);
-      const jts = tm ? [] : jt.filter((x) => casa(x._n)).sort((a, b) => b.ed - a.ed || a.n - b.n);
-      const infs = inf.filter((x) => (tm ? x.tr === +tm[1] : casa(x._n))).sort((a, b) => String(b.d).localeCompare(String(a.d)));
-      const rT = tm ? reTema(tm[1]) : null;
-      const acs = ix.filter((r) => (tm ? rT.test(r._n) : casa(r._n)));
-      const acsTese = acs.filter((r) => r.tese || r.tj);
-      const porOrg = {}; acs.forEach((r) => (porOrg[r.o] = (porOrg[r.o] || 0) + 1));
-      const termos = tm ? [] : cons.termos;
-      const q = encodeURIComponent(sel);
-      // Com aspas, a expressão exata pode deixar de fora enunciados redigidos de outro modo (ex.: "prescrição quinquenal intercorrente").
-      let ampliar = 0;
-      if (!tm && /"/.test(sel)) {
-        const cl = Busca.compilar(sel.replace(/"/g, ""));
-        if (!cl.vazio) ampliar = sm.filter((x) => cl.testa(x._n)).length - sums.length + jt.filter((x) => cl.testa(x._n)).length - jts.length
-          + t.filter((x) => (x.tp === "Tema" || x.tp === "IAC") && cl.testa(x._n)).length - temasA.length;
-      }
-      const meses = [...new Set(ix.map((r) => r.m))].sort();
-      const perIx = meses.length ? `${fmtMesL(meses[0])} a ${fmtMesL(meses[meses.length - 1])}` : "últimos meses";
-      // Linha do tempo: os marcos do assunto, do mais recente ao mais antigo.
-      const evs = [
-        ...firmadas.filter((x) => x.julg).map((x) => ({ d: x.julg, tipo: "Tese firmada", tit: `${x.tp} ${x.n}`, a: `data-lt-tema="${esc(x.tp)}|${x.n}"` })),
-        ...pendentes.filter((x) => x.afet).map((x) => ({ d: x.afet, tipo: "Tema afetado", tit: `${x.tp} ${x.n}`, a: `data-lt-tema="${esc(x.tp)}|${x.n}"` })),
-        ...sums.filter((x) => x.julg).map((x) => ({ d: x.julg, tipo: "Súmula aprovada", tit: `Súmula ${x.n}`, a: `data-lt-sum="${x.n}"` })),
-        ...infs.filter((x) => x.d).map((x) => ({ d: x.d, tipo: "Informativo", tit: cortarTxt(x.tit || x.t || x.dest || "", 90) || "Nota do Informativo", a: "" })),
-        ...acsTese.filter((r) => r.dd || r.dj).slice(0, 4).map((r) => ({ d: r.dd || r.dj, tipo: "Acórdão com tese", tit: `${r.cl} ${fmtNumProc(r.n)}`, a: `data-lt-ac="${esc(r.id)}"` })),
-      ].sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 12);
-      const linhaTempo = evs.length > 2 ? `<section class="pan-bloco" id="pan-tempo"><header><h3>Linha do tempo</h3><span class="nota">Os marcos mais recentes deste assunto.</span></header>
-        <ol class="lt">${evs.map((e) => `<li><span class="lt-d">${fmtData(e.d)}</span><span class="lt-t">${esc(e.tipo)}</span>${e.a ? `<button type="button" class="link-acao" ${e.a}>${esc(e.tit)}</button>` : `<span>${esc(e.tit)}</span>`}</li>`).join("")}</ol></section>` : "";
-      const vazios = [];
-      const bloco = (id, tit, n, sub, conteudo, link) => (n ? `<details class="pan-bloco" id="pan-${id}" open>
-          <summary><header><h3>${tit}</h3><span class="pan-n">${fmtInt(n)}</span>${sub ? `<span class="nota">${sub}</span>` : ""}${link ? `<a class="link-acao dir" href="${link}">Ver todos ${ico("seta")}</a>` : ""}</header></summary>
-          ${conteudo}</details>` : (vazios.push(tit), ""));
-      const semNada = () => (vazios.length ? `<p class="nota pan-vazios">Sem resultados em: ${vazios.join(", ")}.</p>` : "");
-      const stat = (id, n, rot) => `<a class="pan-stat${n ? "" : " zero"}" href="#pan-${id}" data-pan-ir="${id}"><b>${fmtInt(n)}</b><span>${rot}</span></a>`;
-      corpo.innerHTML = `
-        ${P.termos.length > 1 ? `<div class="chips pan-termos" role="tablist">${P.termos.map((x) => `<button type="button" class="chip" role="tab" data-pan-t="${esc(x)}" aria-pressed="${x === sel}">${esc(x.replace(/"/g, ""))}</button>`).join("")}</div>` : ""}
-        <div class="card card-pad pan-resumo">
-          <p class="sobretitulo">Panorama do assunto</p>
-          <h2 class="pan-tit">${esc(sel.replace(/"/g, ""))}</h2>
-          <p class="nota">${tm ? `Tudo o que se refere ao Tema ${tm[1]} dos recursos repetitivos.` : `O radar procura ${esc(cons.explicacao)} nos textos abaixo, com os sinônimos jurídicos usuais. Para mudar a abrangência, use aspas para expressão exata, “ou” para alternativas e “não” para excluir.`}</p>
-          <div class="pan-stats">
-            ${stat("rep", firmadas.length, "teses repetitivas firmadas")}${stat("pend", pendentes.length, "temas pendentes de julgamento")}${stat("sum", sums.length, "súmulas")}
-            ${stat("jt", jts.length, "teses da Jurisprudência em Teses")}${stat("inf", infs.length, "notas do Informativo")}${stat("ac", acs.length, `acórdãos (${perIx})`)}
-          </div>
-          ${ampliar > 0 ? `<p class="pan-ampliar">Sem as aspas (palavras em qualquer ordem), o panorama traria mais ${ampliar} súmula(s), tese(s) ou tema(s). <button type="button" class="link-acao" data-pan-ampliar>Acompanhar sem aspas</button></p>` : ""}
-          <p class="nota" style="margin-top:12px">Os acórdãos do panorama são os dos últimos meses, conferidos no cabeçalho da ementa e na tese. <a class="link-acao" href="#pesquisa?q=${q}&p=todo">Pesquisar o inteiro teor das ementas em todo o acervo ${ico("seta")}</a></p>
-        </div>
-        ${linhaTempo}
-        ${bloco("rep", "Teses firmadas em repetitivos e IAC", firmadas.length, "Vinculam os demais órgãos do Judiciário (art. 927, III, do CPC).", `<ol class="lista">${firmadas.slice(0, 5).map((x) => linhaTema(x, emPauta.get(`${x.tp}-${x.n}`) ? `<span class="selo alta">Em pauta</span>` : "", termos)).join("")}</ol>`, `#repetitivos?q=${q}&tipo=todos`)}
-        ${bloco("pend", "Temas afetados, ainda sem tese", pendentes.length, "Questões que o STJ vai uniformizar; confira se há suspensão de processos.", `<ol class="lista">${pendentes.slice(0, 5).map((x) => { const pt = emPauta.get(`${x.tp}-${x.n}`); return linhaTema(x, pt ? `<span class="selo alta">Em pauta ${fmtData(pt[0].d)}</span>` : "", termos); }).join("")}</ol>`, `#repetitivos?q=${q}&tipo=todos`)}
-        ${bloco("sum", "Súmulas", sums.length, sums.some((x) => x.sit === "cancelada") ? "As canceladas aparecem por último." : "", `<ol class="lista">${sums.slice(0, 5).map((x) => cardSumula(x, termos)).join("")}</ol>`, `#sumulas?q=${q}&sit=`)}
-        ${bloco("jt", "Jurisprudência em Teses", jts.length, "Entendimentos reiterados, selecionados pelo próprio Tribunal.", `<div class="card"><ol class="jt-teses plano">${jts.slice(0, 5).map((x) => linhaTeseJT(x, termos, true)).join("")}</ol></div>`, `#sumulas?aba=teses&q=${q}`)}
-        ${bloco("inf", "Notas do Informativo", infs.length, "Mais recentes primeiro.", `<ol class="lista-notas">${infs.slice(0, 4).map((x) => cardInformativo(x, termos)).join("")}</ol>`, `#destaques?q=${q}`)}
-        ${bloco("ac", "Acórdãos recentes", acs.length, `${fmtInt(acsTese.length)} com tese destacada. ${Object.entries(porOrg).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([o, n]) => `${esc(D.orgaos[o] || o)}: ${n}`).join(" · ")}`,
-          `<ol class="lista" id="pan-ac">${[...acsTese, ...acs.filter((r) => !(r.tese || r.tj))].slice(0, 5).map((r) => cardAcordao(r, { termos })).join("")}</ol>`, `#pesquisa?q=${q}&p=u3`)}
-        ${semNada()}`;
-      $$("[data-pan-t]", corpo).forEach((b) => b.addEventListener("click", () => { D.radarPan = b.dataset.panT; renderPanorama(corpo); }));
-      $$("[data-lt-tema], [data-lt-sum], [data-lt-ac]", corpo).forEach((b) => b.addEventListener("click", () => {
-        if (b.dataset.ltTema) { const [tp, n] = b.dataset.ltTema.split("|"); abrirTema(tp, +n); }
-        else if (b.dataset.ltSum) abrirSumula(+b.dataset.ltSum);
-        else { const r = acs.find((x) => String(x.id) === b.dataset.ltAc); if (r) abrirAcordao(r); }
-      }));
-      $$("[data-pan-ir]", corpo).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); const alvo = $(`#pan-${a.dataset.panIr}`, corpo); if (!alvo) return; alvo.open = true; alvo.scrollIntoView({ behavior: "smooth", block: "start" }); }));
-      $("[data-pan-ampliar]", corpo)?.addEventListener("click", () => {
-        const novo = sel.replace(/"/g, "").trim(), i = P.termos.indexOf(sel);
-        if (i >= 0 && !P.termos.includes(novo)) P.termos[i] = novo; D.radarPan = novo; salvarP(); gerir(); renderPanorama(corpo); atualizarContadorRadar();
+    const lista = await calcularRadar();
+    if (viewAtual !== "radar") return;
+    const quando = (x) => String(x.dNovo || x.d || "");
+    const novas = lista.filter((x) => x.novo).sort((a, b) => quando(b).localeCompare(quando(a)));
+    $("#rd2-nn", main).textContent = fmtInt(novas.length);
+    $("#rd2-visto", main).hidden = !novas.length;
+    const linhaNova = (x) => { const [tit, txt] = resumoItemRadar(x); return `<li><button type="button" class="rd2-nova" data-rd-pasta="${esc(x.termo)}"><span class="ponto ${x.nivel}"></span><span class="rd2-nova-txt"><b>${esc(tit)}</b>${txt ? `<span>${esc(cortarTxt(txt, 150))}</span>` : ""}</span><span class="rd2-tag">${esc(nomeCurto(x.termo))}</span><span class="rd2-d">${fmtData(quando(x))}</span></button></li>`; };
+    $("#rd2-novas", main).innerHTML = novas.length ? `<ol class="card rd2-novas">${novas.slice(0, 12).map(linhaNova).join("")}</ol>${novas.length > 12 ? `<p class="nota">E mais ${fmtInt(novas.length - 12)} nas pastas abaixo.</p>` : ""}` : `<p class="nota rd2-emdia">Você está em dia: nada novo desde ${fmtData(P.vistoEm)}.</p>`;
+    $("#rd2-lista", main).innerHTML = acomp().map((a) => {
+      const its = lista.filter((x) => x.termo === a.v), nv = its.filter((x) => x.novo).length, ult = its.map(quando).filter(Boolean).sort().pop();
+      return `<button type="button" class="rd2-pasta" data-rd-pasta="${esc(a.v)}"><span class="rd2-pasta-ico">${ico("pasta")}</span><span class="rd2-pasta-tit">${esc(nomeDe(a))}</span><span class="rd2-tag t-${a.tp}">${ROT[a.tp]}</span>${nv ? `<span class="selo novo">${nv} ${nv === 1 ? "novo" : "novos"}</span>` : ""}<span class="rd2-d">${its.length ? `${fmtInt(its.length)} ${its.length === 1 ? "item" : "itens"}${ult ? ` · ${fmtData(ult)}` : ""}` : "nada na base"}</span><span class="rd2-seta">${ico("seta")}</span></button>`;
+    }).join("");
+    main.onclick = (e) => {
+      const b = e.target.closest("[data-rd-pasta]"); if (b) { abrirPastaRadar(acomp().find((a) => a.v === b.dataset.rdPasta)); return; }
+      if (e.target.closest("#rd2-visto")) { P.vistoEm = hojeISO(); salvarP(); atualizarContadorRadar(); toast("Tudo marcado como visto."); vRadar(main, new URLSearchParams()); }
+    };
+    function abrirPastaRadar(a) {
+      if (!a) return;
+      const its = lista.filter((x) => x.termo === a.v).sort((x, y) => (y.novo - x.novo) || quando(y).localeCompare(quando(x)));
+      const por = {}; its.forEach((x) => { const r = TIPO_RADAR[x.tipo] || x.tipo; por[r] = (por[r] || 0) + 1; });
+      const refs = its.map(refItemRadar).filter(Boolean);
+      let termos = []; try { termos = a.tp === "assunto" ? Busca.compilar(a.v).termos : []; } catch { /* sem destaque */ }
+      const num = digitos(a.v), qq = encodeURIComponent(a.tp === "processo" ? num : a.v);
+      const links = a.tp === "assunto" ? `<a class="btn btn-claro btn-peq" href="#pesquisa?q=${qq}&p=todo" data-fechar>${ico("pesquisa")} Pesquisar nos acórdãos</a><a class="btn btn-claro btn-peq" href="#repetitivos?q=${qq}" data-fechar>Temas</a><a class="btn btn-claro btn-peq" href="#sumulas?q=${qq}" data-fechar>Súmulas</a>`
+        : a.tp === "processo" && comSTJ() ? `<a class="btn btn-claro btn-peq" href="#pesquisa?q=${qq}&p=todo" data-fechar>${ico("pesquisa")} Pesquisar nos acórdãos</a>` : a.tp === "tema" ? `<button type="button" class="btn btn-claro btn-peq" data-rd-tema="${num}">Abrir o tema</button>` : "";
+      const resumo = its.length ? Object.entries(por).map(([r, n]) => `${fmtInt(n)} ${esc(r.toLowerCase())}`).join(" · ") : a.tp === "oab" ? "Nenhum processo dessa OAB nas pautas publicadas." : "Nada na base por enquanto. O site avisa quando surgir algo.";
+      abrirGaveta(ROT[a.tp], nomeDe(a), `<p class="rd2-resumo">${resumo}</p>
+        <div class="acoes">${refs.length ? `<button type="button" class="btn btn-claro btn-peq" id="rd2-cit">${ico("citar")} Copiar citações (${refs.length})</button>` : ""}${links}<button type="button" class="btn btn-fant btn-peq" id="rd2-rm">Parar de acompanhar</button></div>
+        ${its.length ? `<ol class="lista" id="rd2-its">${its.slice(0, 40).map((x) => itemRadarLinha(x, termos)).join("")}</ol>${its.length > 40 ? `<p class="nota">Mostrando os 40 mais recentes de ${fmtInt(its.length)}.</p>` : ""}` : ""}`);
+      const g = $("#gaveta-corpo"), ol = $("#rd2-its", g); if (ol) ligarCards(ol);
+      $$("[data-fechar]", g).forEach((x) => x.addEventListener("click", fecharGaveta));
+      $("[data-rd-tema]", g)?.addEventListener("click", (e) => abrirTema("Tema", +e.currentTarget.dataset.rdTema));
+      $("#rd2-cit", g)?.addEventListener("click", () => copiar(refs.join("\n\n"), `${refs.length} citaç${refs.length === 1 ? "ão copiada" : "ões copiadas"}.`));
+      $("#rd2-rm", g).addEventListener("click", () => {
+        const i = P[a.k].indexOf(a.v); if (i < 0) return;
+        P[a.k].splice(i, 1); salvarP(); atualizarContadorRadar(); fecharGaveta(); vRadar(main, new URLSearchParams());
+        toast(`Deixou de acompanhar ${nomeDe(a)}.`, { rot: "Desfazer", fn: () => { P[a.k].splice(i, 0, a.v); salvarP(); atualizarContadorRadar(); if (viewAtual === "radar") vRadar(main, new URLSearchParams()); } });
       });
-      const ul = $("#pan-ac", corpo); if (ul) ligarCards(ul);
-      if (comSTF()) await renderPanoramaSTF(corpo, sel, true);
     }
-    // Panorama do STF: teses fixadas, temas pendentes, súmulas e notas do Informativo sobre o assunto.
-    async function renderPanoramaSTF(corpo, sel, anexo) {
-      const [rg, sfs, isf, pS] = await Promise.all([temasRG().catch(() => []), sumulasSTF().catch(() => []), informativosSTF().catch(() => []), pautaSTF().catch(() => null)]);
-      const tm = /^tema\s*:?\s*(\d+)$/i.exec(sel.trim());
-      const cons = tm ? null : Busca.compilar(sel);
-      const hoje = hojeISO(), pautados = new Map((pS?.temas || []).filter((x) => x.fim >= hoje).map((x) => [x.tema, x]));
-      const temasA = rg.filter((x) => (tm ? x.n === +tm[1] : cons.testa(x._n)));
-      const firmadas = temasA.filter((x) => x.tese && x._g !== "cancelado").sort((a, b) => String(b.dtese || b._mov).localeCompare(String(a.dtese || a._mov)));
-      const pendentes = temasA.filter((x) => !x.tese && x._g === "andamento").sort((a, b) => (pautados.has(b.n) - pautados.has(a.n)) || String(b._mov).localeCompare(String(a._mov)));
-      const sums = tm ? [] : sfs.filter((x) => cons.testa(x._n)).sort((a, b) => (a._canc - b._canc) || b.n - a.n);
-      const infs = isf.filter((x) => (tm ? x.tema === +tm[1] : cons.testa(x._n))).sort((a, b) => String(b.d).localeCompare(String(a.d)));
-      const termos = tm ? [] : cons.termos, q = encodeURIComponent(sel);
-      const vazios = [];
-      const bloco = (id, tit, n, sub, conteudo, link) => (n ? `<details class="pan-bloco" id="pan-${id}" open>
-          <summary><header><h3>${tit}</h3><span class="pan-n">${fmtInt(n)}</span>${sub ? `<span class="nota">${sub}</span>` : ""}${link ? `<a class="link-acao dir" href="${link}">Ver todos ${ico("seta")}</a>` : ""}</header></summary>
-          ${conteudo}</details>` : (vazios.push(tit), ""));
-      const semNada = () => (vazios.length ? `<p class="nota pan-vazios">Sem resultados em: ${vazios.join(", ")}.</p>` : "");
-      const stat = (id, n, rot) => `<a class="pan-stat${n ? "" : " zero"}" href="#pan-${id}" data-pan-ir="${id}"><b>${fmtInt(n)}</b><span>${rot}</span></a>`;
-      const emPautaSel = (x) => (pautados.has(x.n) ? `<span class="selo alta">Em pauta ${fmtData(pautados.get(x.n).ini)}</span>` : "");
-      const corpoHTML = `
-        <div class="pan-stats">${stat("rgf", firmadas.length, "teses de repercussão geral fixadas")}${stat("rgp", pendentes.length, "temas com mérito pendente")}${stat("sf", sums.length, "súmulas do STF")}${stat("if", infs.length, "notas do Informativo do STF")}</div>
-        ${bloco("rgf", "Teses fixadas em repercussão geral", firmadas.length, "Têm observância obrigatória pelos demais órgãos do Judiciário.", `<ol class="lista">${firmadas.slice(0, 5).map((x) => linhaTema(x, "", termos)).join("")}</ol>`, `#repetitivos?q=${q}&sit=julgado`)}
-        ${bloco("rgp", "Temas com mérito pendente", pendentes.length, "Repercussão geral reconhecida e tese ainda não fixada.", `<ol class="lista">${pendentes.slice(0, 5).map((x) => linhaTema(x, emPautaSel(x), termos)).join("")}</ol>`, `#repetitivos?q=${q}&sit=andamento`)}
-        ${bloco("sf", "Súmulas do STF", sums.length, sums.some((x) => x._canc) ? "As canceladas ou superadas aparecem por último." : "", `<ol class="lista">${sums.slice(0, 5).map((x) => cardSumulaSTF(x, termos)).join("")}</ol>`, `#sumulas?q=${q}`)}
-        ${bloco("if", "Notas do Informativo do STF", infs.length, "Mais recentes primeiro.", `<ol class="lista-notas">${infs.slice(0, 4).map((x) => cardInfoSTF(x, termos)).join("")}</ol>`, `#infostf?q=${q}`)}
-        ${semNada()}`;
-      if (anexo) {
-        const alvo = document.createElement("div"); alvo.id = "pan-stf"; alvo.style.marginTop = "22px";
-        alvo.innerHTML = `<h2 class="jt-divisor">No STF</h2>${corpoHTML}`;
-        corpo.append(alvo);
-      } else {
-        corpo.innerHTML = `
-          ${P.termos.length > 1 ? `<div class="chips pan-termos" role="tablist">${P.termos.map((x) => `<button type="button" class="chip" role="tab" data-pan-t="${esc(x)}" aria-pressed="${x === sel}">${esc(x.replace(/"/g, ""))}</button>`).join("")}</div>` : ""}
-          <div class="card card-pad pan-resumo">
-            <p class="sobretitulo">Panorama do assunto</p>
-            <h2 class="pan-tit">${esc(sel.replace(/"/g, ""))}</h2>
-            <p class="nota">${tm ? `Tudo o que se refere ao Tema ${tm[1]} da repercussão geral.` : `O radar procura ${esc(cons.explicacao)} nos temas de repercussão geral, nas súmulas e no Informativo do STF. Use aspas para expressão exata.`}</p>
-          </div>${corpoHTML}`;
-        $$("[data-pan-t]", corpo).forEach((b) => b.addEventListener("click", () => { D.radarPan = b.dataset.panT; renderPanoramaSTF(corpo, b.dataset.panT, false); }));
-      }
-      $$("[data-pan-ir]", corpo).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); const alvo = $(`#pan-${a.dataset.panIr}`, corpo); if (!alvo) return; alvo.open = true; alvo.scrollIntoView({ behavior: "smooth", block: "start" }); }));
-    }
-    render();
   }
 
   // ================================================================== SALVOS
@@ -4213,8 +4042,8 @@
     await conferirMudancasSalvos().catch(() => null);
     if (viewAtual !== "salvos") return;
     const pg = paginador("sv", () => desenharLista(), "#sv-lista");
-    main.innerHTML = `<div class="sv${P.svCompacto ? " sv-compacto" : ""}">
-      <aside class="sv-lado card" id="sv-lado" aria-label="Pastas"></aside>
+    main.innerHTML = `<div class="sv sv2${P.svCompacto !== false ? " sv-compacto" : ""}">
+      <aside class="sv-lado card" id="sv-lado" aria-label="Pastas" hidden></aside>
       <section class="sv-principal"><div id="sv-cab"></div><div id="sv-filtros"></div><div id="sv-lista"></div><div id="sv-pag"></div></section></div>`;
     const lado = $("#sv-lado", main), cab = $("#sv-cab", main), filtros = $("#sv-filtros", main), lista = $("#sv-lista", main);
 
@@ -4252,10 +4081,11 @@
       || (SV.ord === "data" ? dataSalvo(b.x).localeCompare(dataSalvo(a.x)) : (b.x.salvoEm || "").localeCompare(a.x.salvoEm || "")));
     const nomePasta = () => (SV.pasta === "_sem" ? "Sem pasta" : SV.pasta === "_todos" ? "Todos os itens" : SV.pasta || "Todos os salvos");
     // Sem filtro, a página inicial dos Salvos mostra as pastas (como pastas mesmo) e, à parte, os itens que não estão em nenhuma.
-    const visaoPastas = () => !SV.pasta && !SV.tp && !SV.aval && !SV.ar && !SV.q && !SV.mud && pastas().length > 0;
+    const visaoPastas = () => !SV.pasta && !SV.tp && !SV.aval && !SV.ar && !SV.q && !SV.mud;
     const ROT_TP_SV = { a: ["acórdão", "acórdãos"], d: ["acórdão", "acórdãos"], t: ["precedente", "precedentes"], s: ["súmula", "súmulas"], j: ["tese", "teses"], i: ["nota", "notas"], p: ["pauta", "pautas"] };
 
     function desenharLado() {
+      if (lado.hidden) { lado.innerHTML = ""; return; }
       const cont = (f) => itens.filter(f).length;
       const btn = (attr, val, icone, rot, n, atual) => `<button type="button" class="sv-it" ${attr}="${esc(val)}"${atual ? ' aria-current="true"' : ""}>${ico(icone)}<span class="sv-rot">${esc(rot)}</span><span class="n">${fmtInt(n)}</span></button>`;
       const ps = [...pastas()].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -4276,15 +4106,22 @@
     function desenharCab() {
       const vis = visiveis();
       const ehPasta = SV.pasta && SV.pasta !== "_sem" && SV.pasta !== "_todos";
+      const inicio = visaoPastas();
+      const naP = itens.filter((i) => naPasta(i)), cAv = (f) => naP.filter(f).length;
+      const chipAv = (v, rot, n) => `<button type="button" class="chip" data-sv-aval="${v}" aria-pressed="${(SV.aval || "") === v}">${rot} <span class="n">${fmtInt(n)}</span></button>`;
+      const mais = maisAcoes([
+        vis.length ? `<button type="button" class="btn btn-claro btn-peq" data-sv-compacto>${P.svCompacto !== false ? "Ver cartões completos" : "Ver lista resumida"}</button>` : "",
+        vis.length ? `<button type="button" class="btn btn-claro btn-peq" data-sv-dossie>${ico("arquivo")} Dossiê em PDF</button>` : "",
+        ehPasta ? `<button type="button" class="btn btn-claro btn-peq" data-sv-renomear>Renomear a pasta</button><button type="button" class="btn btn-claro btn-peq" data-sv-excluir>Excluir a pasta</button>` : "",
+        `<button type="button" class="btn btn-claro btn-peq" data-sv-backup>${ico("arquivo")} Cópia de segurança</button>`].join(""));
       cab.innerHTML = `<div class="sv-cab">
-          <div><h2>${esc(nomePasta())}</h2><p class="nota">${fmtInt(vis.length)} ${vis.length === 1 ? "item" : "itens"}${SV.tp || SV.aval || SV.ar || SV.q ? " no filtro" : ""}</p></div>
+          <div>${inicio ? "" : `<button type="button" class="link-acao sv-voltar" data-sv-pasta="">← Todas as pastas</button>`}<h2>${esc(inicio ? "Salvos" : nomePasta())}</h2><p class="nota">${inicio ? `${fmtInt(itens.length)} ${itens.length === 1 ? "item salvo" : "itens salvos"} em ${fmtInt(pastas().length)} ${pastas().length === 1 ? "pasta" : "pastas"}` : `${fmtInt(vis.length)} ${vis.length === 1 ? "item" : "itens"}${SV.tp || SV.aval || SV.ar || SV.q ? " no filtro" : ""}`}</p></div>
           <div class="acoes">
-            ${vis.length ? `<button type="button" class="btn btn-fant btn-peq" data-sv-compacto aria-pressed="${!!P.svCompacto}" title="Alterna entre a lista resumida e os cartões completos">${P.svCompacto ? "Ver completo" : "Ver resumido"}</button>` : ""}
-            ${vis.length > 1 ? `<label class="sv-ord" title="Ordenar">${ico("ordem")}<select id="sv-ord" aria-label="Ordenar"><option value="rec"${SV.ord === "rec" ? " selected" : ""}>Salvos por último</option><option value="data"${SV.ord === "data" ? " selected" : ""}>Data da decisão</option></select></label>` : ""}
-            ${vis.some((i) => i.ref) ? `<button type="button" class="btn btn-claro btn-peq" data-sv-citar title="Copia as citações dos itens exibidos, uma por parágrafo">${ico("citar")} Copiar citações</button>` : ""}
-            ${vis.length ? `<button type="button" class="btn btn-claro btn-peq" data-sv-dossie title="Monta um documento com os itens exibidos, suas avaliações e anotações, para imprimir ou salvar em PDF">${ico("arquivo")} Dossiê em PDF</button>` : ""}
-            ${ehPasta ? `<button type="button" class="btn btn-fant btn-peq" data-sv-renomear>Renomear</button><button type="button" class="btn btn-fant btn-peq" data-sv-excluir>Excluir pasta</button>` : `<button type="button" class="btn btn-fant btn-peq sv-so-movel" data-sv-backup>Cópia de segurança</button>`}
-          </div></div>`;
+            ${!inicio && vis.length > 1 ? `<label class="sv-ord" title="Ordenar">${ico("ordem")}<select id="sv-ord" aria-label="Ordenar"><option value="rec"${SV.ord === "rec" ? " selected" : ""}>Salvos por último</option><option value="data"${SV.ord === "data" ? " selected" : ""}>Data da decisão</option></select></label>` : ""}
+            ${!inicio && vis.some((i) => i.ref) ? `<button type="button" class="btn btn-claro btn-peq" data-sv-citar title="Copia as citações dos itens exibidos, uma por parágrafo">${ico("citar")} Copiar citações</button>` : ""}
+            ${mais}
+          </div></div>
+        ${inicio || !naP.length ? "" : `<div class="chips sv-avals" role="group" aria-label="Avaliação">${chipAv("", "Todos", naP.length)}${chipAv("fav", "Favoráveis", cAv((i) => i.x.aval === "fav"))}${chipAv("desf", "Desfavoráveis", cAv((i) => i.x.aval === "desf"))}${chipAv("_", "Não avaliados", cAv((i) => !i.x.aval))}</div>`}`;
     }
     function desenharFiltros() {
       const base = itens.filter((i) => passa(i, "tp"));
@@ -4295,8 +4132,8 @@
       const areas = Object.keys(AREAS).filter((a) => contA[a] || SV.ar === a);
       filtros.innerHTML = `<div class="sv-filtros">
           <div class="campo-busca sv-busca">${ico("pesquisa")}<input type="search" id="sv-q" placeholder="Buscar nos salvos e nas suas anotações" value="${esc(SV.q)}" aria-label="Buscar nos salvos"></div>
-          ${tipos.length > 1 || SV.tp ? `<div class="chips">${`<button type="button" class="chip" data-sv-tp="" aria-pressed="${!SV.tp}">Todos</button>`}${tipos.map(([k, r]) => `<button type="button" class="chip" data-sv-tp="${k}" aria-pressed="${SV.tp === k}">${r} <span class="n">${fmtInt(contT[k] || 0)}</span></button>`).join("")}</div>` : ""}
-          ${areas.length > 1 || SV.ar ? `<div class="chips sv-areas">${areas.map((a) => `<button type="button" class="chip area" style="--h:${AREA_COR[a] ?? 222}" data-sv-ar="${a}" aria-pressed="${SV.ar === a}"><i></i>${esc(AREAS[a] || a)} <span class="n">${fmtInt(contA[a] || 0)}</span></button>`).join("")}</div>` : ""}
+          ${!visaoPastas() && (tipos.length > 1 || SV.tp) ? `<div class="chips">${`<button type="button" class="chip" data-sv-tp="" aria-pressed="${!SV.tp}">Todos</button>`}${tipos.map(([k, r]) => `<button type="button" class="chip" data-sv-tp="${k}" aria-pressed="${SV.tp === k}">${r} <span class="n">${fmtInt(contT[k] || 0)}</span></button>`).join("")}</div>` : ""}
+          ${!visaoPastas() && (areas.length > 1 || SV.ar) ? `<div class="chips sv-areas">${areas.map((a) => `<button type="button" class="chip area" style="--h:${AREA_COR[a] ?? 222}" data-sv-ar="${a}" aria-pressed="${SV.ar === a}"><i></i>${esc(AREAS[a] || a)} <span class="n">${fmtInt(contA[a] || 0)}</span></button>`).join("")}</div>` : ""}
         </div>`;
     }
     function barra(i) {
@@ -4332,8 +4169,9 @@
           const det = Object.entries(por).map(([r, n]) => `${n} ${n === 1 ? Object.values(ROT_TP_SV).find((x) => x[1] === r)[0] : r}`).join(" · ");
           return `<button type="button" class="sv-pasta-card" data-sv-pasta="${esc(pn)}"><span class="sv-pasta-ico">${ico("pasta")}</span><span class="sv-pasta-txt"><b>${esc(pn)}</b><span>${det || "Pasta vazia"}</span></span><span class="n">${fmtInt(its.length)}</span></button>`;
         }).join("");
-        const soltos = vis.filter((i) => !(i.x.pastas || []).length);
-        lista.innerHTML = `<section class="sv-bloco"><div class="sv-bloco-cab"><h3>Pastas</h3><span class="n">${fmtInt(ps.length)}</span></div><div class="sv-pastas-grade">${cards}</div></section>
+        const soltos = vis.filter((i) => !(i.x.pastas || []).length), mud = itens.filter((i) => i.x.mudou).length;
+        const extras = `${mud ? `<button type="button" class="sv-pasta-card sv-pasta-alerta" data-sv-mud="1"><span class="sv-pasta-ico">${ico("alerta")}</span><span class="sv-pasta-txt"><b>Mudaram de situação</b><span>Temas e súmulas com novidade</span></span><span class="n">${fmtInt(mud)}</span></button>` : ""}<button type="button" class="sv-pasta-card sv-pasta-nova" data-sv-nova><span class="sv-pasta-ico">${ico("mais1")}</span><span class="sv-pasta-txt"><b>Nova pasta</b><span>Por tese, cliente ou processo</span></span></button><form class="sv-nova sv-pasta-card" id="sv-nova" hidden><input placeholder="Nome da pasta" aria-label="Nome da nova pasta" maxlength="60"><button class="btn btn-pri btn-peq" type="submit">Criar</button></form>`;
+        lista.innerHTML = `<section class="sv-bloco"><div class="sv-bloco-cab"><h3>Pastas</h3><span class="n">${fmtInt(ps.length)}</span></div><div class="sv-pastas-grade">${cards}${extras}</div></section>
           <section class="sv-bloco"><div class="sv-bloco-cab"><h3>Fora das pastas</h3><span class="n">${fmtInt(soltos.length)}</span><button type="button" class="link-acao dir" data-sv-pasta="_todos">Ver todos os itens numa lista ${ico("seta")}</button></div>
           ${soltos.length ? `<ol class="lista" id="sv-ol">${pg.fatia(soltos).map((i) => i.li.replace(/<\/li>\s*$/, `${barra(i)}</li>`)).join("")}</ol>` : `<p class="nota">Todos os itens salvos estão em alguma pasta.</p>`}</section>`;
         $("#sv-pag", main).innerHTML = soltos.length ? pg.html(soltos.length) : "";
@@ -4357,7 +4195,7 @@
     main.onclick = async (e) => {
       const el = (sel) => e.target.closest(sel);
       let b;
-      if ((b = el("[data-sv-pasta]"))) { SV.pasta = b.dataset.svPasta; SV.tp = ""; SV.ar = ""; tudo(); scrollTo({ top: 0, behavior: "smooth" }); return; }
+      if ((b = el("[data-sv-pasta]"))) { SV.pasta = b.dataset.svPasta; Object.assign(SV, { tp: "", ar: "", aval: "", mud: false, q: "" }); tudo(); scrollTo({ top: 0, behavior: "smooth" }); return; }
       if ((b = el("[data-sv-aval]"))) { SV.aval = SV.aval === b.dataset.svAval ? "" : b.dataset.svAval; tudo(); return; }
       if (el("[data-sv-mud]")) { SV.mud = !SV.mud; tudo(); return; }
       if ((b = el("[data-sv-ciente]"))) { const x = P.salvos[b.dataset.svCiente]; if (x?.mudou) { x.sitVista = x.mudou.para; delete x.mudou; salvarP(); } if (SV.mud && !Object.values(P.salvos).some((y) => y.mudou)) SV.mud = false; tudo(false); return; }
@@ -4371,8 +4209,8 @@
         montar(); desenharLado(); desenharCab(); return;
       }
       if ((b = el("[data-organizar]"))) { organizarSalvo(b.dataset.organizar); return; }
-      if (el("[data-sv-compacto]")) { P.svCompacto = !P.svCompacto || undefined; salvarP(); main.querySelector(".sv").classList.toggle("sv-compacto", !!P.svCompacto); desenharCab(); return; }
-      if (el("[data-sv-nova]")) { const f = $("#sv-nova", lado); f.hidden = !f.hidden; if (!f.hidden) $("input", f).focus(); return; }
+      if (el("[data-sv-compacto]")) { P.svCompacto = P.svCompacto === false ? undefined : false; salvarP(); main.querySelector(".sv").classList.toggle("sv-compacto", P.svCompacto !== false); desenharCab(); return; }
+      if (el("[data-sv-nova]")) { const f = $("#sv-nova", main); f.hidden = !f.hidden; if (!f.hidden) { $("input", f).focus(); $("[data-sv-nova]", main)?.setAttribute("hidden", ""); } return; }
       if (el("[data-sv-backup]")) { gerenciarPastas(); return; }
       if ((b = el("[data-sv-dossie]"))) { b.disabled = true; try { await gerarDossie(nomePasta(), visiveis()); } finally { b.disabled = false; } return; }
       if (el("[data-sv-citar]")) {
@@ -5533,7 +5371,7 @@
       const datas = (it.ds || []).filter(([, d]) => d).map(([r, d]) => `<span><b>${esc(r)}</b> ${fmtData(d)}</span>`).join("");
       return `<li class="ncard ncard-sem" style="--h:${AREA_COR[a] ?? 222}"><div class="nota-cab"><span class="selo ${tp.cls}">${tp.selo}</span>${seloMat(it.ar, it.sa)}</div>
         ${datas ? `<div class="nota-datas">${datas}</div>` : ""}
-        <h3 class="nota-tema"><button type="button" data-sem="${esc(it.ab)}">${esc(it.k)}</button></h3>
+        <h3 class="nota-tema"><button type="button" data-sem-abre aria-expanded="false">${esc(it.k)}</button></h3>
         <div class="nota-tese${it.t.length > 280 ? " longa curta" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
         ${it.t.length > 280 ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
         ${it.vinc?.length ? `<p class="nota-vinc">Os mesmos processos também estão ligados a ${it.vinc.map((v) => `<button type="button" class="link-acao" data-sem="${esc(v.ab)}">${esc(v.rot)}</button>`).join(", ")}</p>` : ""}
@@ -5553,8 +5391,8 @@
       grupos = grupos.filter((g) => g.itens.length);
       $("#sem-corpo").innerHTML = grupos.length ? grupos.map((g, gi) => `<details class="grupo-notas pasta sem-grupo"${gi < 2 ? " open" : ""}>
           <summary class="grupo-cab"${g.h != null ? ` style="--h:${g.h}"` : ""}><h2>${esc(g.tit)}</h2><span>${g.itens.length} ${g.itens.length > 1 ? "itens" : "item"}</span></summary>
-          <ol class="lista-notas">${g.itens.slice(0, 4).map(linha).join("")}</ol>
-          ${g.itens.length > 4 ? `<button type="button" class="btn btn-claro btn-mais" data-sem-mais="${gi}">Mostrar mais (${g.itens.length - 4})</button>` : ""}</details>`).join("")
+          <ol class="lista-notas">${g.itens.slice(0, 8).map(linha).join("")}</ol>
+          ${g.itens.length > 8 ? `<button type="button" class="btn btn-claro btn-mais" data-sem-mais="${gi}">Mostrar mais (${g.itens.length - 8})</button>` : ""}</details>`).join("")
         : vazio("destaques", todos.length ? "Nada neste filtro" : "Semana sem novidades registradas", todos.length ? "Troque a matéria ou o tipo de novidade." : "Os repetitivos, as pautas e o Informativo mudam toda semana; os julgados chegam em lotes mensais. Escolha outra semana.");
       grupos.forEach((g, gi) => { $(`[data-sem-mais="${gi}"]`)?.addEventListener("click", (e) => { e.currentTarget.previousElementSibling.innerHTML = g.itens.map(linha).join(""); e.currentTarget.remove(); }); });
     }
@@ -5565,6 +5403,9 @@
     ], desenhar);
     $("#sem-resumo").addEventListener("click", (e) => { const b = e.target.closest("[data-sem-tp]"); if (!b) return; const k = b.dataset.semTp; f.tp = f.tp.includes(k) ? f.tp.filter((x) => x !== k) : [...f.tp, k]; desenhar(); });
     $("#sem-corpo").addEventListener("click", async (e) => {
+      // Como nos Destaques: o item vem fechado, só com o título; o clique abre o texto ali mesmo.
+      const ab = e.target.closest("[data-sem-abre]");
+      if (ab) { const li = ab.closest(".ncard"); li.classList.toggle("aberta"); ab.setAttribute("aria-expanded", String(li.classList.contains("aberta"))); return; }
       const ler = e.target.closest("[data-sem-ler]");
       if (ler) { const tt = ler.closest(".ncard").querySelector(".nota-tese"); tt.classList.toggle("aberta"); ler.textContent = tt.classList.contains("aberta") ? "Recolher" : "Continuar lendo"; return; }
       const b = e.target.closest("[data-sem]"); if (!b) return;
