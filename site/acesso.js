@@ -205,9 +205,10 @@
   }
 
   // Alterações feitas em outro aparelho enquanto esta aba estava aberta: oferece recarregar.
-  let avisouOutro = false;
+  let avisouOutro = false, conferindo = false;
   async function conferirOutroAparelho() {
-    if (!S || ls.get(PEND) || avisouOutro) return;
+    if (!S || ls.get(PEND) || avisouOutro || conferindo) return;
+    conferindo = true; // o foco e o retorno à aba disparam juntos: uma conferência por vez
     try {
       if (!(await renovar())) return;
       const c = await lerConta();
@@ -217,7 +218,7 @@
           ls.set(DADOS, JSON.stringify(c.dados)); ls.set(SINC, c.atualizado); location.reload();
         });
       }
-    } catch { /* sem conexão */ }
+    } catch { /* sem conexão */ } finally { conferindo = false; }
   }
 
   // --------------------------------------------------------------------------- telas

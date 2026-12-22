@@ -19,6 +19,8 @@
   const fmtDiaL = (iso) => { const d = new Date(iso + "T12:00:00Z"); return `${DIAS[d.getUTCDay()]}, ${d.getUTCDate()} de ${MESES_L[d.getUTCMonth()]}`; };
   const fmtNumProc = (n) => String(n || "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const hojeISO = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  // Plural correto: plu(1, "resultado") → "resultado"; plu(2, "edição") → "edições".
+  const plu = (n, s) => (n === 1 ? s : /^acórdão$/.test(s) ? "acórdãos" : s.endsWith("ão") ? `${s.slice(0, -2)}ões` : /m$/.test(s) ? `${s.slice(0, -1)}ns` : `${s}s`);
   const somaDias = (iso, d) => new Date(new Date(iso + "T12:00:00Z").getTime() + d * 864e5).toISOString().slice(0, 10);
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
   const digitos = (s) => String(s || "").replace(/\D/g, "");
@@ -138,22 +140,25 @@
   document.addEventListener("DOMContentLoaded", () => { if (Store.falhou) avisoArmazenamento(); });
 
   // ================================================================ avisos
-  function toast(msg, acao) {
+  // No máximo dois avisos por vez. Avisos da mesma ação (mesma "chave") ou com o mesmo texto ocupam um lugar só.
+  function toast(msg, acao, chave = msg) {
     const box = $("#toasts");
-    // O mesmo aviso não se repete: se ainda está na tela, só ganha mais tempo.
-    const igual = !acao && [...box.children].find((t) => t.dataset.msg === msg && !t.classList.contains("sai"));
-    if (igual) { clearTimeout(igual._t); igual._t = setTimeout(() => { igual.classList.add("sai"); setTimeout(() => igual.remove(), 200); }, 2400); return; }
+    const sair = (t) => { clearTimeout(t._t); t.classList.add("sai"); setTimeout(() => t.remove(), 200); };
+    const vivos = [...box.children].filter((t) => !t.classList.contains("sai"));
+    vivos.filter((t) => t.dataset.chave === chave).forEach((t) => { clearTimeout(t._t); t.remove(); });
+    const outros = vivos.filter((t) => t.dataset.chave !== chave);
+    outros.slice(0, Math.max(0, outros.length - 1)).forEach(sair);
     const el = document.createElement("div");
-    el.className = "toast"; el.textContent = msg; el.dataset.msg = msg;
+    el.className = "toast"; el.textContent = msg; el.dataset.chave = chave;
     if (acao) {
       const b = document.createElement("button"); b.type = "button"; b.className = "toast-acao"; b.textContent = acao.rot;
-      b.addEventListener("click", () => { el.remove(); acao.fn(); });
+      b.addEventListener("click", () => { clearTimeout(el._t); el.remove(); acao.fn(); });
       el.appendChild(b);
     }
     box.appendChild(el);
-    el._t = setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 200); }, acao ? 6000 : 2400);
+    el._t = setTimeout(() => sair(el), acao ? 6000 : 2400);
   }
-  // Menu "Mais": ações secundárias de uma ficha, para a fila de botões não pesar.
+    // Menu "Mais": ações secundárias de uma ficha, para a fila de botões não pesar.
   const maisAcoes = (itens) => (itens.trim() ? `<details class="mais-acoes"><summary class="btn btn-claro btn-peq">Mais <span class="mais-pontos" aria-hidden="true">···</span></summary><div class="mais-menu">${itens}</div></details>` : "");
   document.addEventListener("click", (e) => {
     document.querySelectorAll("details.mais-acoes[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".mais-menu > *")) d.open = false; });
@@ -319,9 +324,8 @@
     distincao: "A ementa fala em distinção (distinguishing): o julgado explica por que um precedente não se aplica ao caso, por serem os fatos diferentes.",
     divergencia: "A ementa fala em divergência jurisprudencial (dissídio ou embargos de divergência). Muitas vezes é só para dizer que a divergência não foi demonstrada.",
   };
-  // No cartão, só as marcas objetivas que não repetem o título; as que vêm das palavras da ementa
-  // ficam na página do julgado, com a explicação.
-  const MOTIVOS_CARTAO = ["afetacao"], MOTIVOS_TEXTO = ["mudanca", "inedito", "modulacao", "distincao", "divergencia"];
+  // No cartão e na ficha, só as marcas objetivas (as tiradas das palavras da ementa davam mais ruído que informação).
+  const MOTIVOS_CARTAO = ["afetacao"];
   // Relação do acórdão com os precedentes qualificados, pela lista oficial de processos de cada
   // tema: "firmou a tese" (acórdão do próprio julgamento do tema), "processo vinculado" (o processo
   // está na lista, mas o acórdão é outro, como embargos) ou nenhuma (a ementa só cita o tema, o que
@@ -770,7 +774,7 @@
     return D.cache[nome];
   }
   // Pontuação corrigida em qualquer arquivo de acórdãos que o site carregue (pesquisa, painel, recentes, Atualize-se).
-  const rebaixarSemMerito = (x) => { if (Array.isArray(x)) { for (const y of x) if (y && typeof y === "object" && "cl" in y && "s" in y) semMerito(y); } else if (x && typeof x === "object") { for (const v of Object.values(x)) if (Array.isArray(v)) rebaixarSemMerito(v); } return x; };
+  const rebaixarSemMerito = (x) => { if (Array.isArray(x)) { for (const y of x) if (y && typeof y === "object" && "cl" in y && "s" in y) semMerito(y); } else if (x && typeof x === "object") { for (const v of Object.values(x)) if (v && typeof v === "object") rebaixarSemMerito(v); } return x; };
   function carregar(nome, prep) {
     if (!D.cache[nome]) D.cache[nome] = getJSON(`data/${nome}.json`).then((x) => (prep ? prep(x) : x)).catch((e) => { delete D.cache[nome]; throw e; });
     return D.cache[nome];
@@ -922,7 +926,7 @@
     for (const x of l) x._b = norm(`${x.p} ${x.pet || ""} ${x.rel || ""} ${(x.adv || []).map((a) => a.join(" ")).join(" ")}`);
     return l;
   });
-  const destaques = () => carregar("destaques", (l) => (Array.isArray(l) ? l.filter((x) => !semMerito(x)) : l));
+  const destaques = () => carregar("destaques", (l) => (Array.isArray(l) ? l.filter((x) => !semMerito(x) && (x.s ?? 6) >= 6) : l));
   const prepInfo = (x) => { if (x.an && x.tema) x.tema = frase(x.tema); x._n = norm(`${x.tema} ${x.t} ${x.ramo || ""} ${x.proc || ""} ${x.sec || ""}`); return x; };
   const informativos = () => carregar("informativos", (l) => { l.forEach(prepInfo); l.idx = new Map(l.map((x) => [x.id, x])); return l; });
   const infoIndice = () => carregar("informativos/indice");
@@ -985,11 +989,16 @@
     if (!KB_SHARD) { KB_SHARD = new Map(); for (const x of D.man.meses) for (const [o, v] of Object.entries(x.orgaos)) KB_SHARD.set(`${x.m}/${o}`, v.kb || 0); }
     return KB_SHARD.get(k) || 300;
   };
-  // Mesma regra do script de coleta (pontuar): recurso não conhecido ou dissídio não demonstrado, sem tese, não é destaque.
+  // Mesma regra do script de coleta (pontuar): sem tese, não são destaque o recurso não conhecido, o dissídio não
+  // demonstrado e o agravo contra a negativa de seguimento do recurso extraordinário (Temas 181 e 339 do STF).
   const RE_SEM_MERITO = /nao conhecid|dissidio (?:jurisprudencial )?nao (?:demonstrado|comprovado|configurado)|sumula (?:n\.? ?)?(?:168|315)\b/;
   function semMerito(x) {
-    if (!x || x.tese || typeof x.s !== "number" || x.s <= 4) return false;
-    if (!RE_SEM_MERITO.test(norm(`${x.em || ""} ${x.h || ""}`).slice(-700))) return false;
+    if (!x || x.tese || typeof x.s !== "number") return false;
+    // "Superação do entendimento" em agravo ou embargos quase nunca é mudança de jurisprudência: não soma pontos.
+    if (!x._rv && /^(AgInt|AgRg|EDcl)\b/.test(x.cl || "") && (x.rz || []).includes("mudanca")) { x.s -= 4; x.rz = x.rz.filter((k) => k !== "mudanca"); }
+    x._rv = 1;
+    if (x.s <= 4) return false;
+    if (!/\bn[oa]s? (?:RE|ARE)\b/.test(x.cl || "") && !RE_SEM_MERITO.test(norm(`${x.em || ""} ${x.h || ""}`).slice(-700))) return false;
     x.s = 4; return true;
   }
   function shard(mes, slug) {
@@ -1159,51 +1168,91 @@
   const titSec = (t) => t.charAt(0) + t.slice(1).toLowerCase();
   // Ementas no modelo do CNJ publicadas num parágrafo só ("I. Caso em exame 1. ... II. Questão em discussão 2. ...")
   // são separadas em seções e itens, como as que já vêm em linhas.
-  const SEC_INLINE = /(^|\s)(I{1,3}|IV|V|VI)\s*[.\-–]\s*(caso em exame|quest(?:ão|ões) em discuss[ãa]o|raz(?:ões|ão) de decidir|dispositivo e teses?|dispositivo)\b\.?:?\s*/gi;
+  const SEC_INLINE = /(^|\s)(I{1,3}|IV|V|VI)\s*[.\-–]\s*(caso em exame|hip[óo]tese (?:em exame|dos autos)|quest(?:ão|ões) em (?:discuss[ãa]o|exame)|raz(?:ões|ão) de decidir|dispositivo e teses?|dispositivo)\b\.?:?\s*/gi;
+  // Número de um item da ementa, em qualquer das formas publicadas pelo STJ: "1. A", "1.A", "1 . A", "1- A", "1) A", "3.1. A", "3.1.A", "3.1 A".
+  function numItem(x) {
+    let m = /^(\d{1,2}(?:\.\d{1,2})*)\s*(?:[.)]\s*[-–]?|[-–])\s*(?=["“”'‘([]?[A-ZÀ-Ý])(.+)$/s.exec(x) || /^(\d{1,2}(?:\.\d{1,2})+)\s+(?=["“”'‘([]?[A-ZÀ-Ý])(.+)$/s.exec(x) || /^(\d{1,2}(?:\.\d{1,2})*)\.\s+(.+)$/s.exec(x);
+    if (m) return { n: m[1].split(".").map(Number), rot: m[1].includes(".") ? m[1] : `${m[1]}.`, txt: m[2] };
+    m = /^([IVX]{1,5})\s*[-–.]\s+(.+)$/s.exec(x);
+    if (m) return { n: [], rot: `${m[1]}.`, txt: m[2] };
+    m = /^\(?([a-h]|[ivx]{1,4})\)\s+(.+)$/s.exec(x);
+    return m ? { n: null, rot: `${m[1]})`, txt: m[2] } : null;
+  }
+  // Separa itens escritos em sequência no mesmo parágrafo ("1. ... 2. ... 3. ..."), só quando os números
+  // seguem a ordem: "art. 5. A" no meio de uma frase não vira item.
+  function separarItens(txt) {
+    const re = /(^|\s)(\d{1,2})(?:\.(\d{1,2}))?(?:\s?[.)]\s*|(?<=\.\d{1,2})\s+)(?=["“(]?[A-ZÀ-Ý])/g;
+    const cortes = []; let u = null;
+    for (const m of txt.matchAll(re)) {
+      const a = +m[2], b = m[3] ? +m[3] : 0, p = m.index + m[1].length;
+      const ok = !u ? p === 0 || a === 1 : b ? (a === u.a && b === u.b + 1) || (a === u.a + 1 && b === 1) : a === u.a + 1;
+      if (ok) { cortes.push(p); u = { a, b }; }
+    }
+    if (!cortes.length) return [txt];
+    return [txt.slice(0, cortes[0]), ...cortes.map((c, i) => txt.slice(c, cortes[i + 1] ?? txt.length))].map((t) => t.trim()).filter(Boolean);
+  }
+  const RE_TIT_TESE = /^teses? de julgamento\s*:?$/i;
+  const RE_REF_EM = /^(dispositivos? relevantes? citados?|jurisprud[eê]ncia relevante citada|legisla[cç][aã]o relevante citada)/i;
   function partesEmenta(corpo) {
     const ps = corpo.flatMap((x) => {
       x = x.trim();
       if (!x || SEC_EM.test(x) || !(x.match(SEC_INLINE) || []).length) return [x];
-      return x.replace(SEC_INLINE, (_, esp, r, nome) => `\n${r}. ${nome.toUpperCase()}\n`).split("\n")
-        .flatMap((l) => (SEC_EM.test(l.trim()) ? [l] : l.split(/\s(?=\d{1,2}\.(?:\d{1,2}\.?)?\s+[A-ZÀ-Ý])/))).map((l) => l.trim());
+      return x.replace(SEC_INLINE, (_, esp, r, nome) => `\n${r}. ${nome.toUpperCase()}\n`).split("\n").map((l) => l.trim())
+        .flatMap((l) => (!l || SEC_EM.test(l) ? [l] : separarItens(l)));
+    }).flatMap((x) => {
+      // Tese e referências coladas ao fim de um item ganham o próprio parágrafo; cada tese, o próprio número.
+      if (!x || SEC_EM.test(x)) return [x];
+      return x.split(/\s+(?=teses? de julgamento\s*:|dispositivos? relevantes? citados?\s*:|jurisprud[eê]ncia relevante citada\s*:)/i).flatMap((l) => {
+        const m = /^(teses? de julgamento)\s*:\s*(.+)$/is.exec(l); if (!m) return [l];
+        const its = separarItens(m[2].trim().replace(/^["“]\s*/, "").replace(/["”]\s*\.?$/, ""));
+        return its.length > 1 || /^1\s?[.)]/.test(its[0]) ? [`${m[1]}:`, ...its] : [l];
+      });
     }).filter(Boolean);
     const estruturada = ps.some((x) => SEC_EM.test(x));
     return { ps, estruturada };
   }
-  // "Tema 399 do STF", "Tema 1.080/STJ", "Tema Repetitivo 1080": o número abre a ficha do tema sem sair da tela.
+    // "Tema 399 do STF", "Tema 1.080/STJ", "Tema Repetitivo 1080": o número abre a ficha do tema sem sair da tela.
   function linkPrecedentes(html) {
     return html.replace(/\b(Temas?(?:\s+(?:Repetitivos?|de\s+Repercuss[aã]o\s+Geral))?)(\s+(?:n\.?|nº|n\.º)?\s*)(\d{1,2}\.\d{3}|\d{1,4})(\s*(?:-\s*rg\s*)?\/\s*(?:STF|STJ)|\s+(?:do|da)\s+(?:STF|STJ|repercuss[aã]o\s+geral))?/gi, (m, rot, esp, n, suf) => {
       const stf = /stf|repercuss/i.test(`${rot} ${suf || ""}`);
       return `<button type="button" class="link-prec" data-abrir-precedente="${stf ? "RG" : "Tema"}|${n.replace(/\./g, "")}" title="Abrir o tema">${m}</button>`;
     });
   }
+  // Um parágrafo numerado: o número fica na margem e o texto, sempre na mesma coluna.
+  const paragrafoNum = (it, html, cls = "") => `<p class="em-p num${it.n === null ? " alinea" : ""}${cls}"><span class="em-n">${esc(it.rot)}</span><span>${html}</span></p>`;
   function ementaHTML(corpo, termos = []) {
     const { ps, estruturada } = partesEmenta(corpo);
-    let sec = "", emTese = false;
-    const out = [];
-    const ehRefLinha = (x) => /^(dispositivos? relevantes? citados?|jurisprud[eê]ncia relevante citada|legisla[cç][aã]o relevante citada)/i.test(x);
+    const fmt = (t) => linkPrecedentes(destacar(esc(t), termos));
+    const itens = ps.map((x) => (SEC_EM.test(x) ? null : numItem(x)));
+    const nums = itens.filter((it) => it?.n?.length), pais = new Set(nums.filter((it) => it.n.length === 1).map((it) => it.n[0]));
+    // "3.1" só recua quando existe o item "3."; sem ele, fica na mesma margem dos demais.
+    const ehSub = (it) => it.n?.length > 1 && pais.has(it.n[0]);
+    const larga = nums.some((it) => (it.n.length > 1 && !ehSub(it)) || it.n[0] > 9);
+    let sec = "", emTese = false, comNum = false; const out = [];
+    const fecharTese = () => { if (emTese) { out.push("</div>"); emTese = false; } };
     ps.forEach((x, i) => {
       const m = SEC_EM.exec(x);
-      if (m) { sec = norm(m[2]); emTese = false; out.push(`<h4 class="em-sec">${esc(titSec(m[2].trim()))}</h4>`); return; }
-      const num = /^((?:\d+\.)+\d*|[IVX]+\s*[-–.])\s+(.*)$/s.exec(x);
-      const corpoP = linkPrecedentes(destacar(esc(num ? num[2] : x), termos));
-      const sub = !!num && /^\d+\.\d+/.test(num[1]);
-      const ehRef = ehRefLinha(x);
-      if (/^tese(s)? de julgamento|^teses?:/i.test(x)) emTese = true;
-      else if (ehRefLinha(x)) emTese = false;
-      const ehTese = emTese;
-      const ehDisp = !estruturada ? i === ps.length - 1 && /(provid|conhecid|rejeitad|acolhid|denegad|concedid|prejudicad|homologad|julgad)[oa]s?\.?$/i.test(x) : /dispositivo/.test(sec) && /^(\d+\.\s*)?(agravo|recurso|embargos|ordem|habeas|pedido|a[cç][aã]o|conflito|reclama|mandado)/i.test(num ? num[2] : x);
-      const cls = ehRef ? "em-ref" : ehTese ? "em-tese" : ehDisp ? "em-disp" : "";
-      out.push(`<p class="em-p${num ? " num" : ""}${sub ? " sub" : ""}${cls ? ` ${cls}` : ""}">${num ? `<span class="em-n">${esc(num[1])}</span>` : ""}<span>${corpoP}</span></p>`);
+      if (m) { fecharTese(); sec = norm(m[2]); out.push(`<h4 class="em-sec">${esc(titSec(m[2].trim()))}</h4>`); return; }
+      const it = itens[i], ehRef = RE_REF_EM.test(x);
+      if (ehRef) fecharTese();
+      if (/^teses? de julgamento|^teses?:/i.test(x) && !emTese) { emTese = true; out.push('<div class="em-tese">'); }
+      if (RE_TIT_TESE.test(x)) { out.push(`<p class="em-tese-tit">${esc(x.replace(/\s*:$/, ""))}</p>`); return; }
+      const txt = it ? it.txt : x;
+      const ehDisp = !emTese && (!estruturada ? i === ps.length - 1 && /(provid|conhecid|rejeitad|acolhid|denegad|concedid|prejudicad|homologad|julgad)[oa]s?\.?$/i.test(x) : /dispositivo/.test(sec) && /^(agravo|recurso|embargos|ordem|habeas|pedido|a[cç][aã]o|conflito|reclama|mandado)/i.test(txt));
+      const cls = ehRef ? " em-ref" : ehDisp ? " em-disp" : "";
+      if (it) { if (it.n?.length) comNum = true; out.push(paragrafoNum(it, fmt(txt), `${ehSub(it) ? " sub" : ""}${cls}`)); return; }
+      // Parágrafo sem número entre itens numerados: alinha-se ao texto deles, e não à margem.
+      out.push(`<p class="em-p${nums.length && (estruturada || comNum) ? " rec" : ""}${cls}">${fmt(txt)}</p>`);
     });
-    return `<div class="ementa${estruturada ? " estruturada" : ""}">${out.join("")}</div>`;
+    fecharTese();
+    return `<div class="ementa${estruturada ? " estruturada" : ""}${larga ? " larga" : ""}">${out.join("")}</div>`;
   }
-  // Trecho de abertura para o cartão: a questão em discussão (modelo do CNJ) ou o primeiro parágrafo.
+    // Trecho de abertura para o cartão: a questão em discussão (modelo do CNJ) ou o primeiro parágrafo.
   function trechoEmenta(corpo) {
     const { ps } = partesEmenta(corpo);
     const iq = ps.findIndex((x) => SEC_EM.test(x) && /quest/i.test(x));
-    const alvo = iq >= 0 ? ps[iq + 1] : ps.find((x) => !SEC_EM.test(x));
-    return (alvo || "").replace(/^((?:\d+\.)+\d*|[IVX]+\s*[-–.])\s+/, "");
+    const alvo = (iq >= 0 ? ps[iq + 1] : ps.find((x) => !SEC_EM.test(x))) || "";
+    return numItem(alvo)?.txt || alvo;
   }
 
   function blocoTese(r, termos, compacto = false) {
@@ -1211,7 +1260,7 @@
     if (!txt) return "";
     const rot = r.tese ? "Tese jurídica" : "Tese de julgamento";
     const ps = String(txt).trim().replace(/^["“]+/, "").replace(/["”]+(?=\.?$)/, "").split(/\n+/).filter(Boolean);
-    const corpo = ps.map((p) => `<p>${destacar(esc(p), termos)}</p>`).join("");
+    const corpo = ps.flatMap(separarItens).map((p) => { const it = numItem(p), t = (z) => linkPrecedentes(destacar(esc(z), termos)); return it ? paragrafoNum(it, t(it.txt)) : `<p>${t(p)}</p>`; }).join("");
     return `<div class="tese${compacto ? " compacta" : ""}"><b>${rot}</b>${corpo}</div>`;
   }
   function cardAcordao(r, opts = {}) {
@@ -1223,19 +1272,19 @@
     const salvo = !!P.salvos[`a:${r.id}`];
     const motivos = (r.rz || []).filter((k) => MOTIVOS_CARTAO.includes(k)).slice(0, 1).map(seloMotivo).join("") || seloRep(r);
     const areas = seloMat(r.ar, r.sa);
-    const temCorpo = corpo.length > 0;
-    const dups = r._dup?.length ? `<p class="duplic" title="${esc(r._dup.map((d) => `${d.cl} ${fmtNumProc(d.n)}`).join(", "))}">+ ${r._dup.length} processo(s) com a mesma ementa</p>` : "";
-    return `<li class="card item" data-id="${esc(r.id)}">
+    const temCorpo = corpo.length > 0, aberta = temCorpo && viewAtual === "pesquisa" && !!P.acExpandido;
+    const dups = r._dup?.length ? `<p class="duplic" title="${esc(r._dup.map((d) => `${d.cl} ${fmtNumProc(d.n)}`).join(", "))}">+ ${r._dup.length} ${plu(r._dup.length, "processo")} com a mesma ementa</p>` : "";
+    return `<li class="card item${aberta ? " em-aberta" : ""}" data-id="${esc(r.id)}">
       <div class="item-cab"><button type="button" class="item-tit item-abrir" data-a="abrir" title="Abrir o julgado completo">${esc(r.cl)} ${fmtNumProc(r.n)}</button>
         <span class="meta"><span>${esc(D.orgaos[r.o] || "")}</span>${r.rel ? `<span>Rel. ${esc(relatorFmt(r.rel))}</span>` : ""}${r.dd ? `<span>Julg. ${fmtData(r.dd)}</span>` : ""}<span>Publ. ${fmtData(r.dj)}</span></span></div>
       ${niv || motivos || areas ? `<div class="item-sel">${seloNivel(niv, r)}${motivos}${areas}</div>` : ""}
       ${blocoTese(r, termos, true)}
       <p class="verb-top" data-a="abrir" title="Abrir o acórdão">${destacar(esc(frase(cab)), termos)}</p>
       ${temCorpo && trechoEmenta(corpo) ? `<p class="em-trecho">${destacar(esc(trechoEmenta(corpo)), termos)}</p>` : ""}
-      ${temCorpo ? `<div class="expansivel"><div>${ementaHTML(corpo, termos)}</div></div>` : ""}
+      ${temCorpo ? `<div class="expansivel${aberta ? " aberto" : ""}"><div>${ementaHTML(corpo, termos)}</div></div>` : ""}
       ${dups}${linhaRefs(em)}
       <div class="acoes">
-        ${temCorpo ? `<button type="button" class="link-acao" data-a="ementa">Ver ementa completa</button>` : `<button type="button" class="link-acao" data-a="abrir">Ver julgado completo</button>`}
+        ${temCorpo ? `<button type="button" class="link-acao" data-a="ementa" aria-expanded="${aberta}">${aberta ? "Recolher ementa" : "Ver ementa completa"}</button>` : `<button type="button" class="link-acao" data-a="abrir">Ver julgado completo</button>`}
         <a class="link-acao" href="${URLS.inteiroTeor(r.reg, r.dj)}" target="_blank" rel="noopener">Inteiro teor oficial ${ico("externo")}</a>
         <span class="dir">
           ${citavel(r) ? `<button type="button" class="btn-ico" data-a="so-cit" title="Copiar só a citação" aria-label="Copiar só a citação">${ico("citar")}</button>` : ""}
@@ -1247,14 +1296,18 @@
   function minimoAcordao(r) {
     return { k: "a", id: r.id, m: mesDe(r), cl: r.cl, n: r.n, o: r.o, rel: r.rel, dd: r.dd, dj: r.dj, reg: r.reg, h: (r.em || r.h || "").split("\n")[0], tese: r.tese, tj: r.tj, s: r.s, rz: r.rz, ar: r.ar, sa: r.sa };
   }
+  function abrirEmentaCard(li, abrir) {
+    const e = li.querySelector(".expansivel"), b = li.querySelector('[data-a="ementa"]'); if (!e) return;
+    e.classList.toggle("aberto", abrir); li.classList.toggle("em-aberta", abrir);
+    if (b) { b.textContent = abrir ? "Recolher ementa" : "Ver ementa completa"; b.setAttribute("aria-expanded", String(abrir)); }
+  }
   function ligarCards(ul) {
     ul.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-a]"); if (!b) return;
       const li = b.closest("[data-id]"); const r = REG_AC.get(li?.dataset.id); if (!r) return;
       const a = b.dataset.a;
       if (a === "ementa") {
-        const e = li.querySelector(".expansivel"); e.classList.toggle("aberto"); li.classList.toggle("em-aberta", e.classList.contains("aberto"));
-        b.textContent = e.classList.contains("aberto") ? "Recolher ementa" : "Ver ementa completa";
+        abrirEmentaCard(li, !li.classList.contains("em-aberta"));
       }
       if (a === "abrir") abrirAcordao(r);
       if (a === "cit") copiar(`${r.em}\n${citacao(r)}`, "Ementa e citação copiadas.");
@@ -1273,7 +1326,6 @@
     const salvo = !!P.salvos[`a:${r.id}`];
     await prepararRefRep();
     const motivos = (r.rz || []).filter((k) => MOTIVOS_CARTAO.includes(k)).map(seloMotivo).join("") + seloRep(r);
-    const mencoes = (r.rz || []).filter((k) => MOTIVOS_TEXTO.includes(k) || (k === "repetitivo" && !relRepetitivo(r)));
     const areas = seloMat(r.ar, r.sa, 3);
     const extra = [["Relator(a)", r.rel ? relatorFmt(r.rel) : ""], ["Julgamento", fmtData(r.dd)], ["Publicação", `${(r.djt || "").split(/\s/)[0] || "DJ"} ${fmtData(r.dj)}`], ["Tema", r.tema], ["Notas", r.notas], ["Informações complementares", r.info], ["Referências legislativas", (r.leg || []).join("\n")]]
       .filter(([, v]) => v).map(([l, v]) => `<dt>${l}</dt><dd>${esc(v).replace(/\n/g, "<br>")}</dd>`).join("");
@@ -1290,7 +1342,6 @@
       <p class="verb-top verb-top-g">${linkPrecedentes(esc(frase(cab)))}</p>
       ${ementaHTML(corpo)}
       ${linhaRefs(r.em)}
-      ${mencoes.length ? `<div class="mencoes"><b>A ementa menciona</b>${mencoes.map((k) => `<p><span>${esc(MOTIVOS[k])}.</span> ${esc(MOTIVOS_DICA[k])}</p>`).join("")}<p class="nota">Marcas automáticas, pelas palavras da ementa; confira no texto.</p></div>` : ""}
       ${extra ? secaoFicha("Dados do julgado", `<dl class="dl">${extra}</dl>`) : ""}`);
     // Decisões monocráticas do mesmo processo (a que originou o agravo interno, por exemplo).
     monocraticasDe([digitos(r.n)]).then((l) => {
@@ -1304,22 +1355,75 @@
     $("#ga-salvar").addEventListener("click", (e) => { alternarSalvo(`a:${r.id}`, minimoAcordao(r), e.currentTarget); e.currentTarget.lastChild.textContent = P.salvos[`a:${r.id}`] ? " Salvo" : " Salvar"; });
   }
   function alternarSalvo(chave, obj, botao) {
+    fecharPopPasta();
     if (P.salvos[chave]) {
       const antes = P.salvos[chave]; delete P.salvos[chave];
-      toast("Removido dos salvos.", { rot: "Desfazer", fn: () => { P.salvos[chave] = antes; salvarP(); if (botao) botao.setAttribute("aria-pressed", "true"); avisarSalvos(); } });
+      toast("Removido dos salvos.", { rot: "Desfazer", fn: () => { P.salvos[chave] = antes; salvarP(); if (botao) { botao.setAttribute("aria-pressed", "true"); if (botao.lastChild?.nodeType === 3 && botao.textContent.trim()) botao.lastChild.textContent = " Salvo"; } avisarSalvos(); } }, "salvo");
     } else {
       P.salvos[chave] = { ...obj, salvoEm: hojeISO() };
     }
     const ok = salvarP(); avisarSalvos();
-    if (P.salvos[chave] && ok) toast(pastas().length ? "Salvo. Quer colocá-lo numa pasta?" : "Salvo na aba Salvos.", { rot: pastas().length ? "Escolher pasta" : "Criar pasta", fn: () => organizarSalvo(chave) });
-    else if (P.salvos[chave]) toast("Não foi possível salvar neste navegador. Veja o aviso no alto da página.");
     if (botao) {
       botao.setAttribute("aria-pressed", String(!!P.salvos[chave]));
       if (P.salvos[chave]) { botao.classList.remove("acabou-salvar"); void botao.offsetWidth; botao.classList.add("acabou-salvar"); }
     }
+    if (!P.salvos[chave]) return;
+    if (!ok) { toast("Não foi possível salvar neste navegador. Veja o aviso no alto da página.", null, "salvo"); return; }
+    $$('#toasts [data-chave="salvo"]').forEach((t) => t.remove());
+    if (botao?.isConnected && botao.getBoundingClientRect().width) popPasta(chave, botao);
+    else toast("Salvo.", { rot: "Escolher pasta", fn: () => organizarSalvo(chave) }, "salvo");
+  }
+  // Ao salvar, um painel pequeno se abre junto do marcador, com as pastas à mão. Some sozinho se não for usado.
+  let POPP = null;
+  function fecharPopPasta(foco) {
+    if (!POPP) return;
+    const p = POPP; POPP = null; clearTimeout(p.t);
+    document.removeEventListener("pointerdown", p.fora, true); document.removeEventListener("keydown", p.tecla, true); window.removeEventListener("scroll", p.rolou, true);
+    p.el.classList.add("sai"); setTimeout(() => p.el.remove(), 140);
+    if (foco && p.botao.isConnected) p.botao.focus({ preventScroll: true });
+  }
+  function popPasta(chave, botao) {
+    const el = document.createElement("div"); el.className = "pop-pasta"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Salvo. Escolher pasta");
+    const x = () => P.salvos[chave];
+    const desenhar = (nova) => {
+      const sel = new Set(x()?.pastas || []), ps = [...pastas()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+      el.innerHTML = `<p class="pp-tit" role="status">${ico("salvar")}<b>Salvo</b><button type="button" class="btn-ico" data-pp-x aria-label="Fechar">${ico("x")}</button></p>
+        ${ps.length ? `<div class="pp-lista" role="group" aria-label="Pastas">${ps.map((p) => `<button type="button" class="pp-it" role="checkbox" data-pp="${esc(p)}" aria-checked="${sel.has(p)}"><i aria-hidden="true"></i><span>${esc(p)}</span></button>`).join("")}</div>` : ""}
+        ${nova || !ps.length ? `<form class="pp-nova"><input maxlength="60" placeholder="Nome da nova pasta" aria-label="Nome da nova pasta"><button class="btn btn-pri btn-peq" type="submit">Criar</button></form>` : `<button type="button" class="pp-ac" data-pp-nova>${ico("mais1")} Nova pasta</button>`}
+        <button type="button" class="pp-ac" data-pp-mais>${ico("arquivo")} Avaliar e anotar</button>`;
+      if (nova) $("input", el).focus();
+    };
+    const guardar = () => { salvarP(); avisarSalvos(); };
+    desenhar();
+    document.body.appendChild(el);
+    const r = botao.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, acima = r.bottom + 8 + h > innerHeight - 12 && r.top - 8 - h > 12;
+    const esq = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
+    el.style.left = `${esq}px`; el.style.top = `${acima ? r.top - 8 - h : Math.max(12, Math.min(r.bottom + 8, innerHeight - h - 12))}px`;
+    el.style.transformOrigin = `${Math.round(r.left + r.width / 2 - esq)}px ${acima ? "bottom" : "top"}`;
+    const p = POPP = { el, botao, t: setTimeout(() => fecharPopPasta(), 7000) };
+    p.fora = (e) => { if (!el.contains(e.target) && !botao.contains(e.target)) fecharPopPasta(); };
+    p.tecla = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fecharPopPasta(true); } };
+    p.rolou = (e) => { if (!el.contains(e.target)) fecharPopPasta(); };
+    document.addEventListener("pointerdown", p.fora, true); document.addEventListener("keydown", p.tecla, true); window.addEventListener("scroll", p.rolou, true);
+    // Quem começou a usar o painel não o perde por tempo.
+    const usar = () => clearTimeout(p.t);
+    el.addEventListener("pointerenter", usar); el.addEventListener("focusin", usar); el.addEventListener("pointerdown", usar);
+    el.addEventListener("click", (e) => {
+      if (e.target.closest("[data-pp-x]")) return fecharPopPasta(true);
+      if (e.target.closest("[data-pp-nova]")) return desenhar(true);
+      if (e.target.closest("[data-pp-mais]")) { fecharPopPasta(); return organizarSalvo(chave); }
+      const b = e.target.closest("[data-pp]"); if (!b || !x()) return;
+      const l = new Set(x().pastas || []), n = b.dataset.pp; l.has(n) ? l.delete(n) : l.add(n);
+      x().pastas = [...l]; b.setAttribute("aria-checked", String(l.has(n))); guardar();
+    });
+    el.addEventListener("submit", (e) => {
+      e.preventDefault(); const nome = $("input", el).value.trim().replace(/\s+/g, " "); if (!nome || !x()) return;
+      if (!pastas().some((q) => norm(q) === norm(nome))) pastas().push(nome);
+      x().pastas = [...new Set([...(x().pastas || []), pastas().find((q) => norm(q) === norm(nome))])]; guardar(); desenhar();
+    });
   }
 
-  // ======================================================= organização dos salvos
+    // ======================================================= organização dos salvos
   // Pastas (por tema, cliente ou processo), avaliação do precedente e anotação livre.
   const pastas = () => (P.pastas = P.pastas || []);
   const avisarSalvos = () => { document.dispatchEvent(new Event("salvos-mudou")); atualizarContadorSalvos(); };
@@ -1386,7 +1490,7 @@
         <p class="nota">Um mesmo precedente pode ficar em mais de uma pasta.</p>
         <h3>Avaliação</h3>
         <div class="segmentos org-aval" role="radiogroup" aria-label="Avaliação">${[["", "Não avaliado"], ["fav", rotAval("fav", penal)], ["desf", rotAval("desf", penal)]].map(([v, t]) => `<button type="button" role="radio" data-org-aval="${v}" aria-checked="${(x.aval || "") === v}">${t}</button>`).join("")}</div>
-        <p class="nota">${penal ? "Indique se o precedente favorece ou prejudica a tese defensiva." : "Indique se o precedente favorece ou prejudica a tese que você sustenta."} A marcação é sua e fica só neste navegador.</p>
+        <p class="nota">${penal ? "Indique se o precedente favorece ou prejudica a tese defensiva." : "Indique se o precedente favorece ou prejudica a tese que você sustenta."} A marcação é só sua.</p>
         <h3>Anotação</h3>
         <textarea id="org-nota" rows="4" placeholder="Por que este precedente importa, em que caso usar, ressalvas…">${esc(x.nota || "")}</textarea>
         ${salvoJa() ? `<div class="acoes" style="margin-top:14px"><button type="button" class="btn btn-pri" data-org-fim>Concluir</button></div>`
@@ -1524,7 +1628,7 @@
     return { n, r };
   }
   const usoArmaz = () => { const b = Store.uso(); return b ? ` Ocupam hoje ${b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1).replace(".", ",")} MB`} (o navegador costuma reservar cerca de 5 MB por site).` : ""; };
-  const TXT_COPIA = "Tudo o que você guarda no site (salvos, pastas, anotações, termos, processos e OABs do Meu radar e preferências) fica apenas neste navegador: não vai para nenhum servidor e se perde se os dados do navegador forem apagados. Exporte uma cópia para guardar ou levar a outro aparelho; ao importar, o conteúdo é somado ao que já existe.";
+  const TXT_COPIA = "Tudo o que você guarda no site (salvos, pastas, anotações, termos, processos e OABs do Meu radar e preferências) fica guardado na sua conta (no Supabase, o serviço de login do site) e aparece em qualquer aparelho em que você entrar. A cópia é uma segurança a mais: exporte um arquivo para guardar; ao importar, o conteúdo é somado ao que já existe.";
   function gerenciarPastas(soCopia = false) {
     abrirGaveta(soCopia ? "Meu radar e salvos" : "Salvos", soCopia ? "Cópia de segurança" : "Pastas e cópia de segurança", "");
     const corpo = $("#gaveta-corpo");
@@ -1532,7 +1636,7 @@
     const desenhar = () => {
       corpo.innerHTML = soCopia ? `<p class="nota">${TXT_COPIA}${usoArmaz()}</p>
         <div class="acoes"><button type="button" class="btn btn-claro btn-peq" data-salvos-exportar>${ico("arquivo")} Exportar cópia</button>
-          <label class="btn btn-claro btn-peq" style="cursor:pointer">${ico("mais1")} Importar arquivo<input type="file" accept=".json,application/json" data-salvos-importar hidden></label></div>` : `${pastas().length ? `<ul class="lista-pastas">${pastas().map((p, i) => `<li><input value="${esc(p)}" data-pasta-nome="${i}" aria-label="Nome da pasta" maxlength="60"><span class="nota">${uso(p)} item(ns)</span><button type="button" class="btn-ico" data-pasta-apagar="${i}" title="Excluir pasta" aria-label="Excluir pasta">${ico("x")}</button></li>`).join("")}</ul>` : `<p class="nota">Nenhuma pasta criada.</p>`}
+          <label class="btn btn-claro btn-peq" style="cursor:pointer">${ico("mais1")} Importar arquivo<input type="file" accept=".json,application/json" data-salvos-importar hidden></label></div>` : `${pastas().length ? `<ul class="lista-pastas">${pastas().map((p, i) => `<li><input value="${esc(p)}" data-pasta-nome="${i}" aria-label="Nome da pasta" maxlength="60"><span class="nota">${uso(p)} ${plu(uso(p), "item")}</span><button type="button" class="btn-ico" data-pasta-apagar="${i}" title="Excluir pasta" aria-label="Excluir pasta">${ico("x")}</button></li>`).join("")}</ul>` : `<p class="nota">Nenhuma pasta criada.</p>`}
         <form class="adicionar" id="pasta-nova" style="margin-top:12px"><input placeholder="Nova pasta" aria-label="Nova pasta" maxlength="60"><button class="btn btn-pri" type="submit" aria-label="Criar pasta">${ico("mais1")}</button></form>
         <p class="nota">Excluir uma pasta não apaga os itens salvos; eles só deixam de estar nela. Para renomear, edite o nome e saia do campo.</p>
         <h3>Cópia de segurança</h3>
@@ -1559,7 +1663,7 @@
         if (arq.size > 5 * 1024 * 1024) { toast("Arquivo grande demais para uma cópia do Radar STJ (mais de 5 MB)."); e.target.value = ""; return; }
         try {
           const { n, r } = importarTudo(JSON.parse(await arq.text()));
-          desenhar(); toast(Store.falhou ? "O arquivo foi lido, mas o navegador não permitiu guardar. Veja o aviso no alto da página." : `Importado: ${n} item(ns) salvo(s) novo(s)${r ? ` e ${r} item(ns) do Meu radar` : ""}.`);
+          desenhar(); toast(Store.falhou ? "O arquivo foi lido, mas o navegador não permitiu guardar. Veja o aviso no alto da página." : `Importado: ${n} ${plu(n, "item")} ${n === 1 ? "salvo novo" : "salvos novos"}${r ? ` e ${r} ${plu(r, "item")} do Meu radar` : ""}.`);
         } catch (err) { toast(err.message === "versão" ? "Esta cópia foi feita por uma versão mais nova do site; atualize a página e tente de novo." : "Arquivo inválido: use uma cópia exportada pelo Radar STJ."); }
         e.target.value = "";
       }
@@ -1627,11 +1731,8 @@
     const rot = x.tp === "Tema" ? `Tema Repetitivo ${x.n}` : `${x.tp} n. ${x.n}`;
     return `(STJ, ${rot}${x.org ? `, ${x.org}` : ""}${lc ? `, rel. Min. ${nomeMin(titulo(lc.rel))}` : ""}${x.julg ? `, julgado em ${fmtDataCit(x.julg)}` : ""}${x.pub ? `, DJe de ${fmtDataCit(x.pub)}` : ""}.)`;
   };
-  // Temas já abertos (detalhes): ficam marcados como vistos nas listas de Repetitivos.
-  function marcarVisto(k) { const v = (P.vistos = P.vistos || {}); if (!v[k]) { v[k] = hojeISO(); salvarP(); } $$(`[data-tema="${CSS.escape(k)}"]`).forEach((li) => li.classList.add("visto")); }
   async function abrirTema(tp, n) {
     if (!tp || tp === "null" || tp === "undefined") tp = "Tema";
-    marcarVisto(`${tp}|${n}`);
     if (tp === "RG") return abrirTemaRG(n);
     const [t, pt, pl] = await Promise.all([temas(), procTemas(), pautas()]);
     let x = t.idx.get(`${tp}-${n}`); if (!x) { x = t.find((y) => y.n === n); if (x) tp = x.tp; } if (!x) return toast("Tema não encontrado.");
@@ -1829,7 +1930,7 @@
 
   function linhaTema(t, extra = "", termos = []) {
     const areas = seloMat(t.ar, t.sa, 2);
-    return `<li class="card item${P.vistos?.[`${t.tp}|${t.n}`] ? " visto" : ""}" data-tema="${esc(t.tp)}|${t.n}">
+    return `<li class="card item" data-tema="${esc(t.tp)}|${t.n}">
       <div class="item-cab">${seloTrib(t.trib || "stj")}<button type="button" class="item-tit item-abrir" data-abrir-tema>${esc(rotTema(t))}</button>${seloSit(t.sit)}${extra}
         <span class="meta"><span>${esc(t.tp === "RG" ? `Repercussão geral${t.lc ? " · " + t.lc : ""}` : t.org || "—")}</span>${t._mov ? `<span>Últ. mov. ${fmtData(t._mov)}</span>` : ""}</span></div>
       ${areas ? `<div class="item-sel">${areas}</div>` : ""}
@@ -2079,7 +2180,7 @@
       <p class="nota">Cada quadrado é um dia útil; mais escuro, mais perto da meta. Fins de semana não contam contra a sequência.</p>
       <h3>Conquistas</h3>
       <ul class="conq-lista">${cards}</ul>
-      <p class="nota">O progresso fica guardado neste navegador.</p>`);
+      <p class="nota">O progresso fica guardado na sua conta.</p>`);
   }
   document.addEventListener("click", (e) => {
     if (e.target.closest("#fd-hab, [data-hab-abrir]")) return abrirHab();
@@ -2297,9 +2398,9 @@
       ${filtrosAjuda(["Escolher semana", "Abre o calendário e as semanas recentes; a semana vai de segunda a domingo. As setas ao lado navegam para a semana anterior e a seguinte, e “Esta semana” volta à atual."], ["Quadros numerados", "Cada quadro mostra quantos itens há de um tipo e, ao ser tocado, filtra a lista por esse tipo."], F_MATERIA, ["Tipo", "Marque um ou mais tipos de novidade (teses fixadas, Informativo, temas afetados, súmulas, pautas etc.); o número ao lado considera a matéria escolhida."], ["Ordenar", "Define o agrupamento da lista: por tipo de novidade (padrão), por matéria ou por dia."], ["Copiar resumo", "Copia um texto simples da semana, já com os filtros aplicados, para colar no e-mail ou no WhatsApp."], ["PDF", "Abre a impressão do navegador; escolha “Salvar como PDF”."], ["Botão de link", "Copia o endereço da semana (com os filtros) para enviar a outra pessoa."])}`),
     destaques: (p) => p?.get("aba") === "auto"
       ? ajuda("O que é a Seleção automática", `
-        <p class="texto-serif">Triagem feita pelo site sobre todos os acórdãos dos últimos três meses: ficam os julgados de relevância média ou alta, pela pontuação descrita em Sobre (órgão julgador, tese registrada, afetação, superação de entendimento, entre outros critérios).</p>
+        <p class="texto-serif">Triagem feita pelo site sobre todos os acórdãos da base: ficam os julgados de relevância média ou alta, pela pontuação descrita em Sobre (órgão julgador, tese registrada, afetação ao rito repetitivo, entre outros critérios).</p>
         <p>Para o Informativo oficial, que é a curadoria do próprio Tribunal, use a outra aba. Para períodos anteriores, use a Pesquisa.</p>
-        ${filtrosAjuda(F_MATERIA, ["Período", "Mês de publicação dentro dos últimos três meses, ou todo o período."], ["Órgão", "Corte Especial e Seções, ou Turmas."], ["Relevância", "Padrão: relevantes e de sinal forte. “Só sinal forte de relevância” mostra apenas os julgados com 10 pontos ou mais na classificação automática."], ["Só com tese", "Mostra apenas os acórdãos com tese jurídica ou tese de julgamento destacada na ementa."], ["Ordenar", "Mais relevantes (padrão), publicação mais recente ou julgamento mais recente."])}
+        ${filtrosAjuda(F_MATERIA, ["Período", "Últimos 3 meses (padrão), 12 meses, 5 anos, um ano, um intervalo de datas ou toda a base. Períodos longos levam alguns segundos na primeira vez."], ["Órgão", "Corte Especial e Seções, ou Turmas."], ["Relevância", "Padrão: relevantes e de sinal forte. “Só sinal forte de relevância” mostra apenas os julgados com 10 pontos ou mais na classificação automática."], ["Só com tese", "Mostra apenas os acórdãos com tese jurídica ou tese de julgamento destacada na ementa."], ["Ordenar", "Mais relevantes (padrão), publicação mais recente ou julgamento mais recente."])}
         <h3>O que significam as marcas dos julgados</h3>
       <ul class="lista-ajuda">
         <li><span class="selo alta">Sinal forte de relevância</span> O site pontua cada acórdão (órgão julgador, tese registrada, afetação, menção a mudança de entendimento etc.). Com 10 pontos ou mais, o julgado recebe este selo. É uma sugestão de leitura, não a força vinculante do precedente; o cursor sobre o selo mostra os pontos.</li>
@@ -2307,7 +2408,6 @@
         <li><span class="selo ok">Firmou a tese · Tema N</span> Acórdão do próprio julgamento do tema repetitivo: é o precedente que fixou a tese (art. 927, III, do CPC).</li>
         <li><span class="selo pri">Processo vinculado · Tema N</span> O processo consta da lista oficial do tema, mas o acórdão é outro (por exemplo, embargos de declaração ou julgamento anterior à afetação).</li>
         <li><span class="nota">Cita Tema N</span> Na linha abaixo da ementa: o julgado apenas menciona o tema, sem integrá-lo.</li>
-        <li>Na página do julgado, “A ementa menciona” indica, pelas palavras da ementa, <b>distinção</b> (distinguishing: o precedente não se aplica porque os fatos são diferentes), <b>divergência</b> (dissídio entre tribunais ou órgãos, muitas vezes só para dizer que não foi demonstrado), <b>mudança de entendimento</b> (overruling), <b>questão nova</b> e <b>modulação de efeitos</b>.</li>
       </ul>${COMO_BUSCAR()}`)
       : ajuda("O que é o Informativo do STJ", `
         <p class="texto-serif">${EXPLICA.info[1]}</p>
@@ -2332,7 +2432,6 @@
         <li><span class="selo ok">Firmou a tese · Tema N</span> Acórdão do próprio julgamento do tema repetitivo: é o precedente que fixou a tese (art. 927, III, do CPC).</li>
         <li><span class="selo pri">Processo vinculado · Tema N</span> O processo consta da lista oficial do tema, mas o acórdão é outro (por exemplo, embargos de declaração ou julgamento anterior à afetação).</li>
         <li><span class="nota">Cita Tema N</span> Na linha abaixo da ementa: o julgado apenas menciona o tema, sem integrá-lo.</li>
-        <li>Na página do julgado, “A ementa menciona” indica, pelas palavras da ementa, <b>distinção</b> (distinguishing: o precedente não se aplica porque os fatos são diferentes), <b>divergência</b> (dissídio entre tribunais ou órgãos, muitas vezes só para dizer que não foi demonstrado), <b>mudança de entendimento</b> (overruling), <b>questão nova</b> e <b>modulação de efeitos</b>.</li>
       </ul>
       ${filtrosAjuda(["Pesquisar", "A consulta só começa com o botão ou a tecla Enter, e não a cada letra digitada. Sem termos nem filtros, a página mostra os acórdãos publicados mais recentemente."], ["Período", "Limita a busca no tempo: todo o acervo, os últimos meses ou anos, desde um ano, ou datas à sua escolha. Quanto menor o período, mais rápida a resposta. “Publicados em” (mês corrente) mostra só os acórdãos ainda sem o arquivo mensal do STJ."], F_MATERIA, ["Órgão, Classe e Relator", "Restringem por Turma, Seção ou Corte Especial, pela classe processual (REsp, AgInt, HC etc.) e pelo ministro relator. Os números ao lado são o total de acórdãos de cada opção."], ["Processo", "Mostra apenas os acórdãos do número informado, com ou sem a classe e os pontos."], ["Exibir", "Por padrão, o site oculta as decisões de rotina: acórdãos que só aplicam óbices conhecidos (Súmula 7/STJ, Súmulas 282 a 284/STF, falta de impugnação específica, embargos de declaração rejeitados), para não encobrir os julgados úteis. As outras opções mostram tudo, só os acórdãos com tese ou só os destaques."], ["Incluir sem ementa", "Aparece quando há acórdãos recém-publicados cujo arquivo mensal ainda não saiu. Liga a lista desses julgados mesmo sem ementa; por padrão, só entram os que já têm a ementa, tirada do texto integral publicado pelo Tribunal."], ["Ordenar", "Automática: com termos, os mais aderentes primeiro; sem termos, os publicados mais recentemente. As outras opções ordenam por relevância, por data de publicação ou por data de julgamento."], ["Copiar link", "Copia o endereço com a busca e os filtros atuais, para enviar a alguém ou guardar."])}
       ${coberturaAjuda()}${COMO_BUSCAR()}`),
@@ -2404,7 +2503,7 @@
       </ul>${glossarioSTF("plen", "rel")}`) : ajuda("Sobre a Composição", `
       <p class="texto-serif">Composição atual do STJ por órgão: Plenário, Corte Especial, Seções, Turmas, conselhos e comissões, conforme o documento oficial publicado pelo Tribunal.${ambos() ? " Com os dois tribunais, aparecem também os ministros do STF." : ""}</p>
       <ul class="lista-ajuda">
-        <li>A rotina do site confere o documento todos os dias, às 7h, e atualiza a página quando o STJ publica nova versão.</li>
+        <li>A rotina do site confere o documento a cada coleta e atualiza a página quando o STJ publica nova versão.</li>
         <li>Toque em um nome para ver o perfil: cargos, órgãos em que atua, contato do gabinete, resumo do currículo oficial e os acórdãos relatados no acervo.</li>
         <li>As fotos, quando disponíveis, vêm do acervo livre do Wikimedia Commons, com o crédito indicado.</li>
       </ul>`),
@@ -2417,7 +2516,7 @@
       </ul>`),
     sobre: () => ajuda("Sobre esta página", `<p class="texto-serif">Aqui estão as fontes de cada seção, a frequência de atualização, o método de cálculo da relevância e o significado das cores usadas no site.</p>`),
     radar: () => abrirGaveta("Como funciona", "O que o Meu radar faz", `
-      <p class="texto-serif">O Meu radar acompanha, por você, os assuntos, processos e advogados que interessam ao seu trabalho. Ele relê os dados do STJ a cada atualização do site (todos os dias, às 7h) e aponta o que surgiu desde a sua última visita.</p>
+      <p class="texto-serif">O Meu radar acompanha, por você, os assuntos, processos e advogados que interessam ao seu trabalho. Ele relê os dados do STJ a cada atualização do site (segundas, quartas e sextas) e aponta o que surgiu desde a sua última visita.</p>
       <h3>Assunto (ex.: “prescrição intercorrente”)</h3>
       <p>O radar procura a expressão, com os sinônimos jurídicos usuais, em cinco fontes:</p>
       <ul class="lista-ajuda">
@@ -2454,7 +2553,7 @@
         <li><b>Assunto.</b> Mostra apenas o que veio de um dos itens que você acompanha.</li>
         <li><b>Matéria.</b> Ramo do direito do item.</li>
       </ul>
-      <p class="nota">Os dados ficam guardados neste navegador. O link “Copiar link para usar em outro aparelho” leva a mesma configuração para o celular ou outro computador.</p>`),
+      <p class="nota">O que você acompanha fica guardado na sua conta e aparece em qualquer aparelho em que você entrar. O link “Copiar link com o que você acompanha” serve para passar a mesma lista a outra pessoa.</p>`),
     salvos: () => ajuda("Como usar os Salvos", `
       <p class="texto-serif">Os Salvos são a sua biblioteca de precedentes. Tudo o que você marca com o marcador, em qualquer tela, aparece aqui.</p>
       <ul class="lista-ajuda">
@@ -2463,7 +2562,7 @@
         <li><b>Anotação</b>: registre por que o precedente importa, em que caso usar ou alguma ressalva. A busca no alto também procura nas anotações.</li>
         <li><b>Copiar citações</b>: copia, de uma vez, as citações dos itens exibidos (por exemplo, os favoráveis de uma pasta), prontas para a petição.</li>
       </ul>
-      <p class="nota">Os salvos ficam guardados neste navegador. Em “Cópia de segurança” você exporta um arquivo para guardar ou levar a outro aparelho.</p>`),
+      <p class="nota">Os salvos ficam guardados na sua conta e aparecem em qualquer aparelho em que você entrar. Em “Cópia de segurança” você exporta um arquivo para guardar.</p>`),
     atualize: () => abrirGaveta("Como funciona", "O que é o Atualize-se", `
       <p class="texto-serif">O Atualize-se é a leitura rápida do dia: uma novidade por cartão, com a tese em poucas linhas, para você se manter em dia em alguns minutos.</p>
       <h3>O que entra</h3>
@@ -2479,7 +2578,7 @@
         <li>Role a tela ou use as setas do teclado (↑ ↓) para passar de um cartão a outro. O cartão lido fica marcado, e a barra no topo mostra o seu progresso.</li>
         <li>“Só não lidos” esconde o que você já viu. Os filtros restringem por matéria, tipo, período, tese, órgão e relator.</li>
         <li>Nos cartões, é possível abrir o julgado completo, copiar a tese com a referência e <b>salvar</b> para acompanhar no Meu radar. Um toque duplo no cartão também salva.</li>
-        <li>O círculo no alto mostra a <b>meta do dia</b> (5, 10 ou 20 novidades) e a sequência de dias úteis em que ela foi cumprida. Toque nele para ver o histórico das últimas semanas e as <b>conquistas</b>, que sobem de nível com a leitura. O progresso fica guardado neste navegador.</li>
+        <li>O círculo no alto mostra a <b>meta do dia</b> (5, 10 ou 20 novidades) e a sequência de dias úteis em que ela foi cumprida. Toque nele para ver o histórico das últimas semanas e as <b>conquistas</b>, que sobem de nível com a leitura. O progresso fica guardado na sua conta.</li>
       </ul>
       <h3>O que significam os selos dos cartões</h3>
       <ul class="lista-ajuda">
@@ -2899,7 +2998,7 @@
         <div>
           <p class="sobretitulo">Composição em ${fmtData(c.data)}</p>
           <h2 class="cp-tit">Ministros, Seções e Turmas do STJ</h2>
-          <p class="nota">Conforme a <a href="${esc(c.fontes.composicao)}" target="_blank" rel="noopener">composição oficial publicada pelo STJ ${ico("externo")}</a>. O site confere o documento todos os dias, às 7h, e atualiza esta página quando o Tribunal publica nova versão. Toque em um nome para ver o perfil e os contatos do gabinete.</p>
+          <p class="nota">Conforme a <a href="${esc(c.fontes.composicao)}" target="_blank" rel="noopener">composição oficial publicada pelo STJ ${ico("externo")}</a>. O site confere o documento a cada coleta e atualiza esta página quando o Tribunal publica nova versão. Toque em um nome para ver o perfil e os contatos do gabinete.</p>
         </div>
         <form class="cp-busca" id="cp-f" role="search"><input id="cp-q" type="search" placeholder="Buscar ministro" aria-label="Buscar ministro" autocomplete="off"></form>
       </div>
@@ -3070,8 +3169,8 @@
       </div>` : ""}
       <h3>No acervo do Radar</h3>
       <ul class="lista-ajuda">
-        ${meus.length ? `<li><a class="link-acao" href="#repetitivos?rel=${encodeURIComponent(m.curto)}&s=afet" data-fechar-gav>${fmtInt(meus.length)} tema(s) de repercussão geral de sua relatoria${comTese ? `, ${fmtInt(comTese)} com tese` : ""} ${ico("seta")}</a></li>` : ""}
-        ${inf ? `<li><a class="link-acao" href="#infostf?rl=${encodeURIComponent(relInf)}" data-fechar-gav>${fmtInt(inf[0])} julgado(s) no Informativo do STF, de ${inf[1]} a ${inf[2]} ${ico("seta")}</a>${inf[3].length ? `<br><small class="nota">Matérias mais frequentes: ${inf[3].map((k) => esc(rotMat(k))).join(", ")}.</small>` : ""}</li>` : ""}
+        ${meus.length ? `<li><a class="link-acao" href="#repetitivos?rel=${encodeURIComponent(m.curto)}&s=afet" data-fechar-gav>${fmtInt(meus.length)} ${plu(meus.length, "tema")} de repercussão geral de sua relatoria${comTese ? `, ${fmtInt(comTese)} com tese` : ""} ${ico("seta")}</a></li>` : ""}
+        ${inf ? `<li><a class="link-acao" href="#infostf?rl=${encodeURIComponent(relInf)}" data-fechar-gav>${fmtInt(inf[0])} ${plu(inf[0], "julgado")} no Informativo do STF, de ${inf[1]} a ${inf[2]} ${ico("seta")}</a>${inf[3].length ? `<br><small class="nota">Matérias mais frequentes: ${inf[3].map((k) => esc(rotMat(k))).join(", ")}.</small>` : ""}</li>` : ""}
         ${!meus.length && !inf ? `<li>Sem julgados de sua relatoria no acervo.</li>` : ""}
       </ul>
       ${datas || vaga ? `<h3>No STF</h3>${vaga ? `<p>${vaga}</p>` : ""}${datas ? `<ul class="lista-ajuda">${datas}</ul>` : ""}` : ""}
@@ -3087,7 +3186,7 @@
     const c = await composicao();
     const m = c.idx.get(id); if (!m) return;
     const pf = m.perfil || {}, g = m.gabinete;
-    const lista = (arr, mais) => `<ul class="lista-ajuda">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${mais ? `<p class="nota">E mais ${mais} item(ns) no currículo oficial.</p>` : ""}`;
+    const lista = (arr, mais) => `<ul class="lista-ajuda">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${mais ? `<p class="nota">E mais ${mais} ${plu(mais, "item")} no currículo oficial.</p>` : ""}`;
     const orgs = (m.orgaos || []).map((o) => `<li><b>${esc(o.nome)}</b>${o.cargo ? ` · ${esc(o.cargo)}` : ""}${o.mandato ? ` (${esc(o.mandato)})` : ""}${o.grupo ? ` · ${esc(o.grupo.replace(/^Membros /, "membro ").toLowerCase())}` : ""}${o.ingresso ? ` · desde ${fmtData(o.ingresso)}` : ""}</li>`).join("");
     const rel = m.curto.replace(/\s*\(.*\)/, "");
     abrirGaveta(m.tipo === "convocado" ? tratamento(m) : `${tratamento(m)} do STJ`, m.curto, `
@@ -3653,7 +3752,7 @@
     let evs, pl, dsTop, dsN, mesUlt;
     if (leve) {
       evs = leve.ev.map((e) => ({ d: e.d, k: e.k, txt: e.txt, t: { tp: e.tp, n: e.n, tese: e.tese, q: e.q } }));
-      pl = leve.pautas.filter((p) => p.d >= hoje); mesUlt = leve.dest.mes; dsN = leve.dest.n; dsTop = leve.dest.top;
+      pl = leve.pautas.filter((p) => p.d >= hoje); mesUlt = leve.dest.mes; dsTop = (leve.dest.top || []).filter((r) => (r.s ?? 6) >= 6); dsN = Math.max(dsTop.length, leve.dest.n - (leve.dest.top || []).length + dsTop.length);
     } else {
       const [t, pl0, ds] = await Promise.all([temas(), pautas(), destaques()]);
       evs = eventosTemas(t, somaDias(hoje, -31)); pl = pl0;
@@ -3721,7 +3820,7 @@
             <li class="evento"><span class="quando">${fmtData(p.d)}</span><span class="marco"><i class="pauta"></i></span>
               <div><div class="evento-tit">${esc(p.p)}${p.pet ? ` (${esc(p.pet)})` : ""} · ${esc(D.orgaos[p.o] || "")}</div>
               <div class="evento-txt">${p.temas?.length ? `Vinculado a ${p.temas.map(([tp, n]) => `${tp} ${n}`).join(", ")}` : `Rel. ${esc(p.rel || "")}`}</div></div></li>`).join("")) : `<div class="card card-pad"><p class="nota">Nenhuma sessão relevante nos próximos dias.</p></div>`; } },
-      des: { href: "#destaques", html: () => `<ol class="lista" id="painel-dest">${dsTop.map((r) => cardAcordao(r)).join("")}</ol>` },
+      des: { href: "#destaques", html: () => (dsTop.length ? `<ol class="lista" id="painel-dest">${dsTop.map((r) => cardAcordao(r)).join("")}</ol>` : `<div class="card card-pad"><p class="nota">Nenhum destaque neste mês ainda. Veja os meses anteriores em Destaques.</p></div>`) },
       rg: { href: "#repetitivos?tipo=RG&s=mov", html: () => (evRG ? listaEventos(evRG.slice(0, 6), "Nenhuma movimentação em repercussão geral nos últimos 60 dias.") : esqueleto()) },
       rad: { href: "#radar", html: () => configurado ? (!radar ? esqueleto() : radar.length ? lista(radar.slice(0, 6).map(itemRadarCompacto).join("")) : `<div class="card card-pad"><p class="nota">Nada encontrado ainda para os seus assuntos.</p></div>`)
         : `<div class="card card-pad"><p class="texto-serif" style="margin-bottom:12px">Cadastre os assuntos que você acompanha, os números dos seus processos ou a sua OAB. O site avisa quando houver novidade.</p><a class="btn btn-pri" href="#radar">${ico("mais1")} Configurar meu radar</a></div>` },
@@ -4745,16 +4844,16 @@
       lista = base.filter((x) => casaMat(f.a, x.ar, x.sa));
       const porId = (a, b) => b.ed - a.ed || a.id.localeCompare(b.id, "pt-BR", { numeric: true });
       const ordem = c.vazio && f.s === "rel" ? "rec" : f.s;
-      if (ordem === "rec") { lista.sort(porId); grupoDe = (x) => ({ k: x.ed, tit: `Informativo nº ${x.ed}`, sub: `${x.d ? fmtDiaL(x.d).replace(/^\S+, /, "") + (x.d.slice(0, 4) !== hojeISO().slice(0, 4) ? ` de ${x.d.slice(0, 4)}` : "") : ""} · ${lista.filter((y) => y.ed === x.ed).length} nota(s)`, link: URL_INFO(x.ed) }); }
+      if (ordem === "rec") { lista.sort(porId); grupoDe = (x) => ({ k: x.ed, tit: `Informativo nº ${x.ed}`, sub: `${x.d ? fmtDiaL(x.d).replace(/^\S+, /, "") + (x.d.slice(0, 4) !== hojeISO().slice(0, 4) ? ` de ${x.d.slice(0, 4)}` : "") : ""} · ${((q) => `${q} ${plu(q, "nota")}`)(lista.filter((y) => y.ed === x.ed).length)}`, link: URL_INFO(x.ed) }); }
       if (ordem === "julg") { lista.sort((a, b) => (b.julg || "").localeCompare(a.julg || "") || porId(a, b)); grupoDe = (x) => ({ k: (x.julg || "").slice(0, 7), tit: x.julg ? `Julgados em ${fmtMesL(x.julg.slice(0, 7))}` : "Sem data de julgamento" }); }
-      if (ordem === "mat") { const ordA = Object.keys(AREAS); const pos = (x) => { const i = ordA.indexOf((x.ar || [])[0]); return i < 0 ? 99 : i; }; lista.sort((a, b) => pos(a) - pos(b) || porId(a, b)); grupoDe = (x) => { const a = (x.ar || [])[0]; return { k: a || "-", tit: AREAS[a] || "Outras matérias", h: AREA_COR[a], sub: `${lista.filter((y) => (y.ar || [])[0] === a).length} nota(s)` }; }; }
+      if (ordem === "mat") { const ordA = Object.keys(AREAS); const pos = (x) => { const i = ordA.indexOf((x.ar || [])[0]); return i < 0 ? 99 : i; }; lista.sort((a, b) => pos(a) - pos(b) || porId(a, b)); grupoDe = (x) => { const a = (x.ar || [])[0]; return { k: a || "-", tit: AREAS[a] || "Outras matérias", h: AREA_COR[a], sub: `${((q) => `${q} ${plu(q, "nota")}`)(lista.filter((y) => (y.ar || [])[0] === a).length)}` }; }; }
       if (ordem === "rel") { lista.sort((a, b) => c.pontua(b._n, norm(b.tema)) - c.pontua(a._n, norm(a.tema)) || porId(a, b)); grupoDe = null; }
       const nEd = new Set(lista.map((x) => x.ed)).size;
       porEdicao = ordem === "rec";
       edsLista = [...new Set(lista.map((x) => x.ed))];
       if (!manter) abertasIf = new Set(edsLista.length === 1 ? edsLista : !c.vazio ? edsLista.slice(0, 3) : []);
       const aCarregar = carregandoAnt && precisa().some((a) => !carregados.has(a));
-      $("#if-info").innerHTML = `<b>${fmtInt(lista.length)}</b> nota(s) em ${nEd} edição(ões) ${explicacaoHTML(c)}${aCarregar ? ` <span class="nota carregando-bg"><span class="spinner" aria-hidden="true"></span>${c.vazio ? "carregando" : "buscando também nas"} edições de ${antigos[0]} a ${antigos.at(-1)}…</span>` : ""}${!c.vazio && f.e !== "todas" && antigos.length ? ` <button type="button" class="link-acao" id="if-todas">Buscar em todas as edições, desde ${antigos[0]}</button>` : ""}`;
+      $("#if-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, "nota")} em ${nEd} ${plu(nEd, "edição")} ${explicacaoHTML(c)}${aCarregar ? ` <span class="nota carregando-bg"><span class="spinner" aria-hidden="true"></span>${c.vazio ? "carregando" : "buscando também nas"} edições de ${antigos[0]} a ${antigos.at(-1)}…</span>` : ""}${!c.vazio && f.e !== "todas" && antigos.length ? ` <button type="button" class="link-acao" id="if-todas">Buscar em todas as edições, desde ${antigos[0]}</button>` : ""}`;
       $("#if-todas")?.addEventListener("click", () => { f.e = "todas"; pilInf.desenhar(); aplicar(); });
       if (!manter) pgIf.pag = 1;
       render();
@@ -4785,9 +4884,17 @@
   }
   async function vDestaques(main, p) {
     if (p.get("aba") !== "auto") return vInformativos(main, p);
-    const [ds] = await Promise.all([destaques(), prepararRefRep()]);
-    const meses = [...new Set(ds.map((r) => r.dj.slice(0, 7)))].sort().reverse();
-    const f = { a: p.get("a") || "", m: p.get("m") || "todos", o: p.get("o") || "", n: p.get("n") || "", q: p.get("q") || "", t: p.get("t") === "1", s: p.get("s") || "rel" };
+    const [ds0, ixD] = await Promise.all([destaques(), carregar("destaques/indice").catch(() => null), prepararRefRep()]);
+    const ds = [...ds0], ids = new Set(ds.map((r) => String(r.id))), anosOk = new Set();
+    const meses = [...new Set(ds0.map((r) => r.dj.slice(0, 7)))].sort().reverse();
+    // Anos anteriores: um arquivo por ano, baixado só quando o período pedido o alcança.
+    const anosD = (ixD?.anos || []).map((x) => x.a).sort().reverse(), anoIni = anosD.at(-1);
+    const hojeD = hojeISO(), corte3 = meses.at(-1) ? `${meses.at(-1)}-01` : somaDias(hojeD, -90);
+    const faixa = (m) => (m === "base" ? ["0000", "9999"] : m === "u12" ? [somaDias(hojeD, -365), "9999"] : m === "u60" ? [somaDias(hojeD, -1826), "9999"]
+      : m.startsWith("d:") ? [m.split(":")[1] || "0000", m.split(":")[2] || "9999"] : /^\d{4}$/.test(m) ? [`${m}-01-01`, `${m}-12-31`] : /^\d{4}-\d{2}$/.test(m) ? [`${m}-01`, `${m}-31`] : [corte3, "9999"]);
+    const faltamD = (m) => { const [de, ate] = faixa(m); return de >= corte3 ? [] : anosD.filter((a) => a >= de.slice(0, 4) && a <= ate.slice(0, 4) && !anosOk.has(a)); };
+    let tkD = 0;
+    const f = { a: p.get("a") || "", m: p.get("m") && p.get("m") !== "todos" ? p.get("m") : "u3", o: p.get("o") || "", n: p.get("n") || "", q: p.get("q") || "", t: p.get("t") === "1", s: p.get("s") || "rel" };
     main.innerHTML = `${abasDestaques("auto")}
       <div id="ds-f">
         ${campoBusca("ds-q", 'Filtrar por termos. Ex.: "bem de família" ou impenhorab$', f.q)}
@@ -4797,6 +4904,7 @@
       <ol class="lista" id="ds-lista"></ol>
       <div id="ds-pag"></div>`;
     const ul = $("#ds-lista"); ligarCards(ul);
+    const rotPerD = (m) => (m === "base" ? `desde ${anoIni}` : m === "u12" ? "nos últimos 12 meses" : m === "u60" ? "nos últimos 5 anos" : m.startsWith("d:") ? `de ${m.split(":")[1] ? fmtData(m.split(":")[1]) : "início"} a ${m.split(":")[2] ? fmtData(m.split(":")[2]) : "hoje"}` : /^\d{4}$/.test(m) ? `em ${m}` : /^\d{4}-/.test(m) ? `em ${fmtMesL(m)}` : "nos últimos 3 meses");
     let lista = [], termos = [], contA = {};
     const pgDs = paginador("ds", () => render(false), "#ds-lista");
     const render = (reset) => {
@@ -4805,24 +4913,37 @@
       if (!lista.length) ul.innerHTML = vazio("destaques", "Nenhum destaque com esses filtros", "Tente outra matéria, amplie o período ou revise os termos.");
       $("#ds-pag").innerHTML = pgDs.html(lista.length);
     };
+    async function baixarD(anos) {
+      const tk = ++tkD, n = anos.length; let k = 0;
+      const info = () => { const el = $("#ds-info"); if (el) el.innerHTML = `<span class="nota carregando-bg"><span class="spinner" aria-hidden="true"></span>Carregando ${n === 1 ? `os destaques de ${anos[0]}` : `os destaques de ${anos.at(-1)} a ${anos[0]} · ${Math.round((k / n) * 100)}%`}</span>`; };
+      info(); if (!ul.children.length) ul.innerHTML = esqueleto();
+      await emParalelo(anos, async (a) => {
+        try { for (const r of await getJSONgz(`data/destaques/${a}.json`)) if (!ids.has(String(r.id)) && !semMerito(r)) { ids.add(String(r.id)); ds.push(r); } }
+        catch { toast(`Não foi possível carregar os destaques de ${a}.`, null, "destaques"); }
+        anosOk.add(a); k++; if (tk === tkD) info();
+      });
+      if (tk === tkD && $("#ds-info")) aplicar();
+    }
     const aplicar = () => {
       f.q = $("#ds-q").value;
-      gravarHash("destaques", { aba: "auto", ...f, m: f.m === "todos" ? "" : f.m, s: f.s === "rel" ? "" : f.s });
+      gravarHash("destaques", { aba: "auto", ...f, m: f.m === "u3" ? "" : f.m, s: f.s === "rel" ? "" : f.s });
+      const falta = faltamD(f.m); if (falta.length) return baixarD(falta);
+      const [deD, ateD] = faixa(f.m);
       const nq = /^[\d.\-\/\s]+$/.test(f.q.trim()) && digitos(f.q).length >= 5 ? digitos(f.q) : "";
       const c = Busca.compilar(nq ? "" : f.q); termos = c.termos;
-      const base = ds.filter((r) => (nq ? (digitos(r.n) === nq || r.reg === nq) : true) && (nq || f.m === "todos" || r.dj.startsWith(f.m)) && (!f.o || (f.o === "sup" ? !r.o.endsWith("turma") : r.o.endsWith("turma"))) && (!f.n || r.s >= 10)
+      const base = ds.filter((r) => (nq ? (digitos(r.n) === nq || r.reg === nq) : true) && (nq || (r.dj >= deD && r.dj <= ateD)) && (!f.o || (f.o === "sup" ? !r.o.endsWith("turma") : r.o.endsWith("turma"))) && (!f.n || r.s >= 10)
         && (!f.t || r.tese || r.tj) && (c.vazio || c.testa(r._n || (r._n = norm([r.em, r.tese, r.tj, r.tema, r.notas].join("\n"))))));
       contA = contarMat(base, (r) => r.ar, (r) => r.sa);
       const ord = { rel: (a, b) => (b.s - a.s) || b.dj.localeCompare(a.dj), data: (a, b) => b.dj.localeCompare(a.dj) || (b.s - a.s), julg: (a, b) => (b.dd || "").localeCompare(a.dd || "") || (b.s - a.s) }[f.s] || ((a, b) => b.s - a.s);
       lista = agrupar(base.filter((r) => casaMat(f.a, r.ar, r.sa)).sort(ord));
-      $("#ds-info").innerHTML = `<b>${fmtInt(lista.length)}</b> destaque(s)${f.m && f.m !== "todos" ? ` em ${fmtMesL(f.m)}` : " nos últimos 3 meses"} ${explicacaoHTML(c)}`;
+      $("#ds-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, "destaque")} ${rotPerD(f.m)} ${explicacaoHTML(c)}`;
       render(true);
     };
     pilulas($("#ds-pil"), [
       { rot: "Matéria", tipo: "materia", get: () => f.a, set: (v) => (f.a = v), cont: () => contA },
-      { rot: "Período", tipo: "um", obrigatorio: true, semLimpar: true, padrao: "todos", rotAtual: () => "Todo o período", get: () => f.m, set: (v) => (f.m = v),
-        opcoes: () => [{ v: "todos", t: "Todo o período (últimos 3 meses)", curto: "Todo o período" }, ...meses.map((m) => ({ v: m, t: fmtMesL(m) }))],
-        nota: "A seleção automática cobre os três meses mais recentes do acervo. Para períodos anteriores, use a Pesquisa." },
+      { rot: "Período", titulo: "Período de publicação", tipo: "um", obrigatorio: true, semLimpar: true, padrao: "u3", vertical: true, rotAtual: () => "Últimos 3 meses", rotValor: (v) => rotPerD(v).replace(/^(em|nos|de) /, "").replace(/^./, (c) => c.toUpperCase()), get: () => f.m, set: (v) => (f.m = v),
+        ...(anoIni ? { datas: "intervalo", min: `${anoIni}-01-01`, max: hojeD, rotAtalhos: "Atalhos" } : {}), grupos: [["", ""], ["m", "Mês"], ["a", "Ano"]],
+        opcoes: () => [{ v: "u3", t: "Últimos 3 meses" }, ...(anoIni ? [{ v: "u12", t: "Últimos 12 meses" }, { v: "u60", t: "Últimos 5 anos" }, { v: "base", t: `Toda a base (desde ${anoIni})`, curto: `Desde ${anoIni}` }] : []), ...meses.map((m) => ({ g: "m", v: m, t: fmtMesL(m) })), ...anosD.map((a) => ({ g: "a", v: a, t: a, n: ixD.anos.find((x) => x.a === a)?.n }))] },
       { rot: "Órgão", tipo: "um", get: () => f.o, set: (v) => (f.o = v), opcoes: () => [{ v: "", t: "Todos os órgãos" }, { v: "sup", t: "Corte Especial e Seções" }, { v: "turmas", t: "Turmas" }],
         nota: "A Corte Especial e as Seções uniformizam a jurisprudência do Tribunal; as Turmas julgam a maior parte dos recursos." },
       { rot: "Relevância", tipo: "um", get: () => f.n, set: (v) => (f.n = v), opcoes: () => [{ v: "", t: "Relevantes e alta", ponto: "rel" }, { v: "alta", t: "Só sinal forte de relevância", curto: "Sinal forte", ponto: "alta" }],
@@ -4841,11 +4962,10 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest("#ac-exp"); if (!b) return;
     P.acExpandido = !P.acExpandido || undefined; salvarP();
-    document.body.classList.toggle("ac-expandido", !!P.acExpandido);
+    $$("#view .lista > .item").forEach((li) => abrirEmentaCard(li, !!P.acExpandido));
     b.setAttribute("aria-pressed", String(!!P.acExpandido)); b.textContent = P.acExpandido ? "Reduzir ementas" : "Expandir ementas";
   });
   async function vPesquisa(main, p, mesma) {
-    document.body.classList.toggle("ac-expandido", !!P.acExpandido);
     // Lista completa de relatores e classes (com os totais do acervo), carregada em segundo plano.
     if (D.man.busca?.facetas && !D.facR) { facetaIB("r").then((d) => { if (d) D.facR = d; }); facetaIB("c").then((d) => { if (d) D.facC = d; }); }
     const F = AC.f = {
@@ -5115,7 +5235,7 @@
     AC.parar = 0;
     if (!longo) {
       const pend = pares.filter(([m, o]) => !D.shards.has(`${m}/${o}`)).length;
-      if (pend) { prog.hidden = false; prog.firstElementChild.style.width = "0"; $("#ac-info").textContent = `Carregando ${pares.length} arquivo(s)…`; }
+      if (pend) { prog.hidden = false; prog.firstElementChild.style.width = "0"; $("#ac-info").textContent = `Carregando ${pares.length} ${plu(pares.length, "arquivo")}…`; }
       const dados = await carregarShards(pares, (a, b) => { if (tk === AC.token) prog.firstElementChild.style.width = `${(a / b) * 100}%`; });
       if (tk !== AC.token) return;
       falhas = dados.falhas.length;
@@ -5131,7 +5251,7 @@
         prog.firstElementChild.style.width = `${(feitos / pares.length) * 100}%`;
         if (fim) return;
         const novos = desenhados ? res.length - desenhados : 0;
-        $("#ac-info").innerHTML = `<b>Buscando…</b> <span class="contagem">${fmtInt(total)}</span> encontrado(s) · <span title="${fmtInt(feitos)} de ${fmtInt(pares.length)} arquivos mensais ${pares.length < paresTodos ? "com os termos " : ""}examinados">${Math.round((feitos / pares.length) * 100)}% examinado</span><span class="nota"> · agora em ${fmtMesL(mesAt)}</span> ${novos > 0 ? `<button type="button" class="btn btn-claro btn-peq" id="ac-novos">Mostrar ${fmtInt(novos)} novo(s)</button> ` : ""}<button type="button" class="btn btn-fant btn-peq" id="ac-parar">Parar</button>`;
+        $("#ac-info").innerHTML = `<b>Buscando…</b> <span class="contagem">${fmtInt(total)}</span> ${plu(total, "encontrado")} · <span title="${fmtInt(feitos)} de ${fmtInt(pares.length)} arquivos mensais ${pares.length < paresTodos ? "com os termos " : ""}examinados">${Math.round((feitos / pares.length) * 100)}% examinado</span><span class="nota"> · agora em ${fmtMesL(mesAt)}</span> ${novos > 0 ? `<button type="button" class="btn btn-claro btn-peq" id="ac-novos">Mostrar ${fmtInt(novos)} ${plu(novos, "novo")}</button> ` : ""}<button type="button" class="btn btn-fant btn-peq" id="ac-parar">Parar</button>`;
         $("#ac-parar")?.addEventListener("click", () => { AC.parar = tk; });
         $("#ac-novos")?.addEventListener("click", () => { desenharParcial(); mostrar(); });
       };
@@ -5208,7 +5328,7 @@
       if (monos.length) extra.insertAdjacentHTML("beforeend", `<p class="nota extra-tit"><b>Decisões monocráticas neste processo</b> · ${fmtInt(monos.length)} · desde 2021, sem o texto: o número abre a decisão oficial no STJ</p>
           <ol class="lista">${monos.slice(0, 60).map(cardMono).join("")}</ol>`);
     }
-    const rot = f.n ? `processo ${fmtNumProc(f.n)} em todo o acervo${extra.querySelector(".item-djen, .item-radar:not(.item-mono)") ? " e no DJEN" : ""}${monos.length ? ` · ${fmtInt(monos.length)} decisão(ões) monocrática(s) abaixo` : ""}` : rotPeriodo(f.p, meses);
+    const rot = f.n ? `processo ${fmtNumProc(f.n)} em todo o acervo${extra.querySelector(".item-djen, .item-radar:not(.item-mono)") ? " e no DJEN" : ""}${monos.length ? ` · ${fmtInt(monos.length)} ${plu(monos.length, "decisão")} ${plu(monos.length, "monocrática")} abaixo` : ""}` : rotPeriodo(f.p, meses);
     const interrompida = AC.parar === tk;
     const parcial = interrompida ? ` · <b>busca interrompida</b>: ${fmtInt(examinados)} de ${fmtInt(pares.length)} arquivos mensais examinados, os resultados estão incompletos` : "";
     const situacao = interrompida || f.n ? "" : longo ? "<b>Busca completa</b> · " : "";
@@ -5217,13 +5337,13 @@
     // O detalhe técnico do índice fica na dica (title), para a linha de resultado não ficar longa.
     const lidosIB = "";
     $("#ac-info").title = pares.length < paresTodos ? `${fmtInt(paresTodos)} arquivos mensais verificados pelo índice; ${fmtInt(pares.length)} lidos por conterem os termos. A busca é completa.` : "";
-    const agrupados = total > nAgr && total <= res.length ? ` · ${fmtInt(total - nAgr)} publicação(ões) repetida(s) agrupada(s)` : "";
+    const agrupados = total > nAgr && total <= res.length ? ` · ${fmtInt(total - nAgr)} ${plu(total - nAgr, "publicação")} ${total - nAgr === 1 ? "repetida agrupada" : "repetidas agrupadas"}` : "";
     // Arquivos que não puderam ser baixados: a lista está incompleta, e o usuário precisa saber.
     const avisoFalha = falhas ? `<span class="aviso-falha" role="alert">${ico("alerta")} ${falhas === 1 ? "1 arquivo mensal não pôde ser consultado" : `${fmtInt(falhas)} arquivos mensais não puderam ser consultados`}; os resultados podem estar incompletos. <button type="button" class="btn btn-claro btn-peq" id="ac-denovo">Tentar novamente</button></span>` : "";
     if (f.n && !AC.lista.length && extra.innerHTML) $("#ac-info").innerHTML = `Processo <b>${fmtNumProc(f.n)}</b>: sem acórdão no acervo. Veja abaixo ${monos.length ? "as decisões monocráticas" : "a publicação no DJEN"}${monos.length && extra.querySelector(".item-djen, .item-radar") ? " e as demais publicações" : ""}.`;
     else if (cortado) $("#ac-info").innerHTML = `Exibindo os <b>${fmtInt(res.length)}</b> acórdãos ${ordem === "julg" ? "julgados mais recentemente" : "mais recentes"} (limite da consulta; use os filtros para refinar) · ${rot}${lidosIB}${parcial}${f.r ? " · rotina oculta" : ""} ${explicacaoHTML(cons)}`;
-    else $("#ac-info").innerHTML = `${situacao}<b>${fmtInt(baseN + nMes)}</b> resultado(s)${corte}${agrupados} · ${rot}${lidosIB}${parcial}${f.r ? " · rotina oculta" : ""} · ${ordem === "rel" ? "por relevância" : ordem === "julg" ? "por data de julgamento" : "mais recentes primeiro"} ${explicacaoHTML(cons)}`;
-    if (nMes) $("#ac-info").insertAdjacentHTML("beforeend", ` <span class="nota-mes">Inclui ${fmtInt(nMes)} publicado(s) em ${rotMesCorrente()}, ainda sem o arquivo mensal do STJ${f.se && cons.vazio ? "" : ", com a ementa tirada do texto integral"}.</span>`);
+    else $("#ac-info").innerHTML = `${situacao}<b>${fmtInt(baseN + nMes)}</b> ${plu(baseN + nMes, "resultado")}${corte}${agrupados} · ${rot}${lidosIB}${parcial}${f.r ? " · rotina oculta" : ""} · ${ordem === "rel" ? "por relevância" : ordem === "julg" ? "por data de julgamento" : "mais recentes primeiro"} ${explicacaoHTML(cons)}`;
+    if (nMes) $("#ac-info").insertAdjacentHTML("beforeend", ` <span class="nota-mes">Inclui ${fmtInt(nMes)} ${plu(nMes, "publicado")} em ${rotMesCorrente()}, ainda sem o arquivo mensal do STJ${f.se && cons.vazio ? "" : ", com a ementa tirada do texto integral"}.</span>`);
     if (avisoFalha) { $("#ac-info").insertAdjacentHTML("beforeend", avisoFalha); $("#ac-denovo").addEventListener("click", () => buscar()); }
     await refRep; if (tk !== AC.token) return;
     // Se o usuário já está lendo a lista parcial, ela não é trocada de repente: um botão aplica a
@@ -5317,7 +5437,7 @@
   async function vSemana(main, p) {
     const TIPOS = { ...(comSTJ() ? TIPOS_SEM : {}), ...(comSTF() ? TIPOS_SEM_STF : {}) };
     const hoje = hojeISO(), esta = segundaDe(hoje);
-    const ini = segundaDe(/^\d{4}-\d{2}-\d{2}$/.test(p.get("s") || "") ? p.get("s") : hoje), fim = somaDias(ini, 6);
+    let ini = segundaDe(/^\d{4}-\d{2}-\d{2}$/.test(p.get("s") || "") ? p.get("s") : hoje), fim = somaDias(ini, 6);
     const f = { a: p.get("a") || "", tp: (p.get("tp") || "").split(",").filter((x) => TIPOS[x]), g: p.get("g") || "tipo" };
     const semSTJ = comSTJ() ? await Promise.all([temas(), pautas(), informativos().catch(() => []), sumulas().catch(() => []), feedJulgados().catch(() => [])]) : [Object.assign([], { idx: new Map() }), [], [], [], []];
     const [t, pl, inf, sm, fj] = semSTJ;
@@ -5371,7 +5491,9 @@
       }
       return out;
     }
-    const todos = novidades(ini);
+    let todos = novidades(ini);
+    // Semana corrente ainda sem novidades: abre a última que as teve.
+    if (!p.get("s")) for (let k = 0; !todos.length && k < 4; k++) { ini = somaDias(ini, -7); fim = somaDias(ini, 6); todos = novidades(ini); }
     const semanas = Array.from({ length: 16 }, (_, i) => somaDias(esta, -7 * i));
     const contSem = new Map(semanas.map((w) => [w, w === ini ? todos.length : novidades(w).length]));
     const intervalo = (w) => { const e = somaDias(w, 6); return `${+w.slice(8)}${w.slice(5, 7) !== e.slice(5, 7) ? ` de ${MESES_L[+w.slice(5, 7) - 1]}` : ""} a ${fmtCurta(e)}`; };
@@ -5397,7 +5519,21 @@
       datas: "uma", rotData: "Qualquer dia da semana desejada", max: hoje, rotAtalhos: "Semanas recentes", vertical: true,
       get: () => ini, set: (v) => { location.hash = `#semana?s=${segundaDe(v)}${f.a ? `&a=${f.a}` : ""}${f.tp.length ? `&tp=${f.tp.join(",")}` : ""}${f.g !== "tipo" ? `&g=${f.g}` : ""}`; },
       opcoes: () => semanas.map((w) => ({ v: w, t: `${w === esta ? "Esta semana · " : ""}${intervalo(w)}`, n: contSem.get(w) })) }], () => {});
-    // Notas do Informativo (longas) vêm enxutas: título numa linha e a tese à vista, com "Continuar lendo" ali mesmo.
+    // Texto pronto para a peça, sem abrir o item: a tese, a questão, o destaque ou o enunciado, seguido da citação.
+    const rotCopSem = (it) => ({ teses: "tese", rteses: "tese", julg: "tese", afet: "questão", julgtema: "questão", prox: "questão", proxc: "questão", rrec: "questão", rprox: "questão", info: "destaque", rinfo: "resumo" }[it.tp] || "enunciado");
+    async function textoSem(it, so) {
+      const k = it.ab[0], v = it.ab.slice(2), junta = (txt, ref) => (so ? ref : `${txt}\n${ref}`);
+      if (k === "t") {
+        const [tp, n] = v.includes("|") ? v.split("|") : ["Tema", v], x = t.idx.get(`${tp}-${n}`), pt = await procTemas().catch(() => null);
+        return junta(x.tese ? teseParaPeca(x.tese) : `Questão submetida: ${x.q || ""}`, refTemaSTJ(x, pt?.porTema.get(`${tp}-${n}`) || []));
+      }
+      if (k === "r") { const x = rg.find((y) => y.n === +v); return junta(x.tese ? teseParaPeca(x.tese) : `Questão: ${x.q || ""}`, refTemaRG(x)); }
+      if (k === "i") { const x = inf.idx.get(v); return so ? refInfo(x) : citInfo(x); }
+      if (k === "f") { const x = isf.find((y) => String(y.id) === v); return junta(it.t || x.t, refInfoSTF(x)); }
+      if (k === "a") { const r = fj.find((y) => String(y.id) === v); return junta(String(r.tese || r.tj).trim(), citavel(r) ? citacao(r) : `(STJ, ${r.cl} n. ${fmtNumProc(r.n)}.)`); }
+      const nome = k === "s" ? `Súmula ${v}/STJ` : it.k; return so ? nome : `${nome}: “${it.t.trim().replace(/\.$/, "")}”.`;
+    }
+      // Notas do Informativo (longas) vêm enxutas: título numa linha e a tese à vista, com "Continuar lendo" ali mesmo.
     // Temas, súmulas e pautas aparecem inteiros, como antes.
     const linha = (it) => { const tp = TIPOS[it.tp], a = (it.ar || [])[0], inf = false; // cartão inteiro; o título abre a nota ao lado
       const datas = (it.ds || []).filter(([, d]) => d).map(([r, d]) => `<span><b>${esc(r)}</b> ${fmtData(d)}</span>`).join("");
@@ -5408,7 +5544,9 @@
         <div class="nota-tese${longo ? " longa" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
         ${mais ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
         ${it.vinc?.length ? `<p class="nota-vinc">Os mesmos processos também estão ligados a ${it.vinc.map((v) => `<button type="button" class="link-acao" data-sem="${esc(v.ab)}">${esc(v.rot)}</button>`).join(", ")}</p>` : ""}
-        <div class="nota-rodape"><span class="nota-proc">${esc(it.m)}</span><span class="dir"><button type="button" class="link-acao" data-sem="${esc(it.ab)}">Abrir ${ico("seta")}</button></span></div></li>`; };
+        <div class="nota-rodape"><span class="nota-proc">${esc(it.m)}</span><span class="dir"><button type="button" class="link-acao" data-sem="${esc(it.ab)}">Abrir ${ico("seta")}</button>
+          <button type="button" class="btn-ico" data-sem-cop="cit" data-sem-i="${todos.indexOf(it)}" title="Copiar só a citação" aria-label="Copiar só a citação">${ico("citar")}</button>
+          <button type="button" class="btn-ico" data-sem-cop="tudo" data-sem-i="${todos.indexOf(it)}" title="Copiar ${rotCopSem(it)} e citação" aria-label="Copiar ${rotCopSem(it)} e citação">${ico("copiar")}</button></span></div></li>`; };
     function desenhar() {
       gravarHash("semana", { s: ini === esta ? "" : ini, a: f.a, tp: f.tp.join(","), g: f.g === "tipo" ? "" : f.g });
       const porMat = todos.filter((x) => casaMat(f.a, x.ar, x.sa));
@@ -5441,6 +5579,13 @@
       if (ab) { const li = ab.closest(".ncard"); li.classList.toggle("aberta"); ab.setAttribute("aria-expanded", String(li.classList.contains("aberta"))); const tt = li.querySelector(".nota-tese"), lb = li.querySelector("[data-sem-ler]"); tt?.classList.toggle("aberta", li.classList.contains("aberta")); if (lb) lb.textContent = li.classList.contains("aberta") ? "Recolher" : "Continuar lendo"; return; }
       const ler = e.target.closest("[data-sem-ler]");
       if (ler) { const li = ler.closest(".ncard"), tt = li.querySelector(".nota-tese"); tt.classList.toggle("aberta"); li.classList.toggle("aberta", tt.classList.contains("aberta")); ler.textContent = tt.classList.contains("aberta") ? "Recolher" : "Continuar lendo"; return; }
+      const cp = e.target.closest("[data-sem-cop]");
+      if (cp) {
+        const it = todos[+cp.dataset.semI], so = cp.dataset.semCop === "cit", rt = rotCopSem(it);
+        try { copiar(await textoSem(it, so), so ? "Citação copiada." : `${rt[0].toUpperCase()}${rt.slice(1)} e citação ${/^(tese|questão)$/.test(rt) ? "copiadas" : "copiados"}.`); }
+        catch { toast("Não foi possível montar a citação deste item. Abra-o para copiar."); }
+        return;
+      }
       const b = e.target.closest("[data-sem]"); if (!b) return;
       const [k, v] = [b.dataset.sem.slice(0, 1), b.dataset.sem.slice(2)];
       if (k === "r") abrirTemaRG(+v);
@@ -5491,7 +5636,7 @@
         ${comEdicao ? `<p class="jt-origem">${seloMat(x.ar, x.sa)}<span>Edição ${x.ed} · ${esc(titJT(x.tit))}${x.disp ? ` · ${fmtData(x.disp)}` : ""}</span></p>` : ""}
         <p class="jt-texto">${destacar(esc(x.t), termos)}</p>
         <div class="jt-acoes">
-          ${x.ac.length ? `<details class="precedentes"><summary>${nPrec} precedente(s)</summary><ul>${x.ac.map((a) => `<li>${esc(fmtAc(a))}</li>`).join("")}</ul>${x.nac > x.ac.length ? `<p class="nota">E mais ${x.nac - x.ac.length} na edição oficial.</p>` : ""}</details>` : `<span class="nota">Sem precedentes listados</span>`}
+          ${x.ac.length ? `<details class="precedentes"><summary>${nPrec} ${plu(nPrec, "precedente")}</summary><ul>${x.ac.map((a) => `<li>${esc(fmtAc(a))}</li>`).join("")}</ul>${x.nac > x.ac.length ? `<p class="nota">E mais ${x.nac - x.ac.length} na edição oficial.</p>` : ""}</details>` : `<span class="nota">Sem precedentes listados</span>`}
           <span class="dir"><button type="button" class="btn-ico" data-tese-copiar="ref" title="Copiar só a citação" aria-label="Copiar só a citação">${ico("citar")}</button><button type="button" class="btn-ico" data-tese-copiar title="Copiar tese e citação" aria-label="Copiar tese e citação">${ico("copiar")}</button>${botaoSalvar(`j:${x.id}`, { k: "j", id: x.id })}</span>
         </div>
       </div></li>`;
@@ -5582,7 +5727,7 @@
       // Com busca, as três edições mais aderentes já abrem; sem busca, tudo fechado (fica fácil percorrer).
       abertas = new Set(!plano && !cons.vazio ? linhas.slice(0, 3).map((g) => g.e.ed) : f.e.startsWith("e:") ? [+f.e.slice(2)] : []);
       const nT = plano ? linhas.length : linhas.reduce((n, g) => n + g.teses.length, 0);
-      $("#jt-info").innerHTML = `<b>${fmtInt(plano ? new Set(linhas.map((x) => x.ed)).size : linhas.length)}</b> edição(ões) · ${fmtInt(nT)} tese(s)${filtrada ? " correspondentes" : ""} ${explicacaoHTML(cons)}`;
+      $("#jt-info").innerHTML = `<b>${fmtInt(plano ? new Set(linhas.map((x) => x.ed)).size : linhas.length)}</b> ${plu(plano ? new Set(linhas.map((x) => x.ed)).size : linhas.length, "edição")} · ${fmtInt(nT)} ${plu(nT, "tese")}${filtrada ? " correspondentes" : ""} ${explicacaoHTML(cons)}`;
       pgJt.pag = 1; render(); pilJT?.desenhar();
     };
     const rotPer = (v) => (v.startsWith("e:") ? `Edição ${v.slice(2)}` : v.startsWith("d:") ? (() => { const [, de, ate] = v.split(":"); return `${de ? fmtData(de) : "início"} a ${ate ? fmtData(ate) : "hoje"}`; })() : "Período");
@@ -5726,7 +5871,7 @@
       const ord = { rec: trib() === "stj" ? (a, b) => b.n - a.n : porData, num: (a, b) => a.n - b.n || (a.trib === "stf") - (b.trib === "stf"), julg: porData, ant: (a, b) => (a._d || "9").localeCompare(b._d || "9") || a.n - b.n,
         rel: (a, b) => c.pontua(b._n, b._n) - c.pontua(a._n, a._n) || b.n - a.n }[f.s === "rel" && c.vazio ? "rec" : f.s];
       lista.sort(ord);
-      $("#sm-info").innerHTML = `<b>${fmtInt(lista.length)}</b> súmula(s)${f.sit === "vig" && numero == null ? " vigentes" : f.sit === "canc" ? " fora de vigor" : ""} ${explicacaoHTML(c)}`;
+      $("#sm-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, "súmula")}${f.sit === "vig" && numero == null ? " vigentes" : f.sit === "canc" ? " fora de vigor" : ""} ${explicacaoHTML(c)}`;
       render(true);
     };
     const orgaos = [...(comSTJ() ? ["Corte Especial", "Primeira Seção", "Segunda Seção", "Terceira Seção"] : []), ...(ambos() ? ["Plenário do STF"] : [])];
@@ -6024,7 +6169,7 @@
       }).filter((x) => x.itens.length);
       const filtrando = !!(f.q || f.o || f.rl || f.d || f.rg);
       const nIt = ps.reduce((n, x) => n + x.itens.length, 0);
-      $("#ps-info").innerHTML = `<b>${fmtInt(tp.length)}</b> tema(s) de repercussão geral e <b>${fmtInt(nIt)}</b> processo(s) em sessões presenciais${f.rg ? " · só repercussão geral" : ""}`;
+      $("#ps-info").innerHTML = `<b>${fmtInt(tp.length)}</b> ${plu(tp.length, "tema")} de repercussão geral e <b>${fmtInt(nIt)}</b> ${plu(nIt, "processo")} em sessões presenciais${f.rg ? " · só repercussão geral" : ""}`;
       corpo.innerHTML = `
         <h3 class="sec-tit">Temas de repercussão geral em pauta</h3>
         <p class="nota" style="margin:0 0 10px">Temas ainda sem tese cujo paradigma está pautado, inclusive em sessão virtual.</p>
@@ -6148,7 +6293,7 @@
         edsLista = eds.filter((e) => noPer(e[0], e[1])).map((e) => e[0]);
         if (ordem === "ant") edsLista.reverse();
         lista = []; co = {}; cr = {}; ca = ix?.mat || {}; abertas = new Set();
-        $("#is-info").innerHTML = `<b>${fmtInt(edsLista.length)}</b> edição(ões) do Informativo${f.e ? "" : ` (da nº ${eds[eds.length - 1][0]}, de ${eds[eds.length - 1][1].slice(0, 4)}, à nº ${eds[0][0]})`}`;
+        $("#is-info").innerHTML = `<b>${fmtInt(edsLista.length)}</b> ${plu(edsLista.length, "edição")} do Informativo${f.e ? "" : ` (da nº ${eds[eds.length - 1][0]}, de ${eds[eds.length - 1][1].slice(0, 4)}, à nº ${eds[0][0]})`}`;
         pg.pag = 1; render();
         return;
       }
@@ -6168,7 +6313,7 @@
       notasDe = new Map(); lista.forEach((x) => { if (!notasDe.has(x.n)) notasDe.set(x.n, []); notasDe.get(x.n).push(x); });
       edsLista = [...notasDe.keys()];
       abertas = new Set(edsLista.length === 1 ? edsLista : !c.vazio ? edsLista.slice(0, 3) : []);
-      $("#is-info").innerHTML = `<b>${fmtInt(lista.length)}</b> julgado(s) em ${edsLista.length} edição(ões) ${explicacaoHTML(c)}${!c.vazio && f.e && antigos.length ? ` <button type="button" class="link-acao" id="is-todas">Buscar em todas as edições, desde a nº ${eds[eds.length - 1][0]}</button>` : ""}`;
+      $("#is-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, "julgado")} em ${edsLista.length} ${plu(edsLista.length, "edição")} ${explicacaoHTML(c)}${!c.vazio && f.e && antigos.length ? ` <button type="button" class="link-acao" id="is-todas">Buscar em todas as edições, desde a nº ${eds[eds.length - 1][0]}</button>` : ""}`;
       $("#is-todas")?.addEventListener("click", () => { f.e = ""; pil.desenhar(); aplicar(); });
       $("#is-rels").innerHTML = Object.keys(cr).sort().map((r) => `<option value="${esc(r)}">`).join("");
       pg.pag = 1; render();
@@ -6254,7 +6399,7 @@
       // Nos temas de repercussão geral, a "afetação" é o reconhecimento da repercussão geral e o julgamento, a fixação da tese.
       const porData = (k, k2) => (a, b) => (b[k] || b[k2] || "").localeCompare(a[k] || a[k2] || "") || b.n - a.n;
       lista.sort({ num: (a, b) => b.n - a.n, numc: (a, b) => a.n - b.n, afet: porData("afet", "rgd"), julg: porData("julg", "dtese") }[f.s] || porData("_mov"));
-      $("#rp-info").innerHTML = `<b>${fmtInt(lista.length)}</b> registro(s) ${f.rel ? `${soSTF ? "com relatoria de" : "com manifestação de"} ${esc(listaV(f.rel).join(", "))} <button type="button" class="link-acao" id="rp-rel-x">${ico("x")} tirar</button> ` : ""}${explicacaoHTML(c)}`;
+      $("#rp-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, "registro")} ${f.rel ? `${soSTF ? "com relatoria de" : "com manifestação de"} ${esc(listaV(f.rel).join(", "))} <button type="button" class="link-acao" id="rp-rel-x">${ico("x")} tirar</button> ` : ""}${explicacaoHTML(c)}`;
       $("#rp-rel-x")?.addEventListener("click", () => { f.rel = ""; aplicar(); });
       render(true);
     };
@@ -6312,7 +6457,7 @@
       const vis = pgPt.fatia(lista);
       const porDia = new Map(); vis.forEach((x) => { if (!porDia.has(x.d)) porDia.set(x.d, []); porDia.get(x.d).push(x); });
       $("#pt-lista").innerHTML = vis.length ? [...porDia].map(([d, l]) => `
-        <section class="dia"><div class="dia-cab"><h3>${fmtDiaL(d)}</h3><span>${fmtInt(lista.filter((x) => x.d === d).length)} processo(s)</span></div>
+        <section class="dia"><div class="dia-cab"><h3>${fmtDiaL(d)}</h3><span>${fmtInt(lista.filter((x) => x.d === d).length)} ${plu(lista.filter((x) => x.d === d).length, "processo")}</span></div>
           <div class="card tabela-wrap"><table class="tabela"><thead><tr><th>Processo</th><th>Órgão</th><th>Relator(a)</th><th>Observações</th><th></th></tr></thead><tbody>
           ${l.map((x) => {
             const advM = termoOAB || qN ? (x.adv || []).filter((a) => a[0] === termoOAB || (qN && norm(a[1]).includes(qN))) : [];
@@ -6335,7 +6480,7 @@
       lista = base.filter((x) => temV(f.d, x.d));
       const seg = { rel: (a, b) => (b.s || 0) - (a.s || 0), org: (a, b) => (D.orgaos[a.o] || "").localeCompare(D.orgaos[b.o] || "", "pt-BR"), rela: (a, b) => norm(a.rel).localeCompare(norm(b.rel)) }[f.s];
       lista.sort((a, b) => a.d.localeCompare(b.d) || (seg ? seg(a, b) : 0) || a._i - b._i);
-      $("#pt-info").innerHTML = `<b>${fmtInt(lista.length)}</b> processo(s) em pauta${f.rel && !f.q ? " · só relevantes" : f.q ? " · busca em todas as pautas" : ""}`;
+      $("#pt-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, "processo")} em pauta${f.rel && !f.q ? " · só relevantes" : f.q ? " · busca em todas as pautas" : ""}`;
       pgPt.pag = 1; render();
     };
     let contD = {}, totalD = 0;
@@ -6371,7 +6516,7 @@
     const aplicar = () => {
       const q = norm($("#dj-q").value).split(/\s+/).filter(Boolean), rs = listaV(F.r).map(norm);
       lista = rad.filter((x) => temV(F.d, x.d) && temV(F.t, x.tr) && (!rs.length || rs.includes(norm(x.rel))) && q.every((w) => x._p.includes(w)));
-      $("#dj-info").innerHTML = `<b>${fmtInt(lista.length)}</b> acórdão(s)`; pgDj.pag = 1; render();
+      $("#dj-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, "acórdão")}`; pgDj.pag = 1; render();
     };
     const turmas = Object.entries(D.orgaos).filter(([k]) => k.endsWith("turma"));
     pilulas($("#dj-pil"), [
@@ -6674,7 +6819,7 @@
       const notaMono = !monos.length ? "" : (`<b>${monos.length === 1 ? "1 decisão monocrática" : `${monos.length} decisões monocráticas`}</b> neste processo: ${monos.slice(0, 3).map((x) => `<a class="link-acao" href="${URLS.mono(x)}" target="_blank" rel="noopener">${esc(x.rec && x.rec !== "DESIS" ? `${x.rec}, ` : "")}${esc(relatorFmt(x.min))}, ${fmtData(x.d)}: ${esc(desfechoMono(x).toLowerCase())}</a>`).join(" · ")}${monos.length > 3 ? ` · <a class="link-acao" href="#pesquisa?q=${c.n}">ver todas</a>` : ""}`);
       for (const v of vinc) { const x = t.idx.get(`${v.tp}-${v.n}`); notas.push(`${v.lc ? "Leading case" : "Processo vinculado"} ${v.tp === "Controvérsia" ? "à" : "ao"} <button type="button" class="link-acao" data-tema-direto="${esc(v.tp)}|${v.n}">${esc(v.tp)} ${v.n}</button>${x ? ` (${esc(x.sit)})` : ""}`); }
       for (const p of pauta) notas.push(`<b>Em pauta</b> em ${fmtData(p.d)} · ${esc(D.orgaos[p.o] || "")}${p.pet ? " (" + esc(p.pet) + ")" : ""}`);
-      if (noAcervo.length) notas.push(`<b>${noAcervo.length} acórdão(s) no acervo</b> neste processo: ${noAcervo.slice(0, 4).map((a) => `<button type="button" class="link-acao" data-vf-ac="${esc(a.id)}|${a.m}|${a.o}|${esc(c.cl)}|${c.n}">${esc(D.orgaos[a.o] || a.o)}, ${fmtMes(a.m)}</button>`).join(" · ")}${noAcervo.length > 4 ? ` · <a class="link-acao" href="#pesquisa?q=${c.n}">ver todos</a>` : ""}`);
+      if (noAcervo.length) notas.push(`<b>${noAcervo.length} ${plu(noAcervo.length, "acórdão")} no acervo</b> neste processo: ${noAcervo.slice(0, 4).map((a) => `<button type="button" class="link-acao" data-vf-ac="${esc(a.id)}|${a.m}|${a.o}|${esc(c.cl)}|${c.n}">${esc(D.orgaos[a.o] || a.o)}, ${fmtMes(a.m)}</button>`).join(" · ")}${noAcervo.length > 4 ? ` · <a class="link-acao" href="#pesquisa?q=${c.n}">ver todos</a>` : ""}`);
       else if (ac) notas.push(`Acórdão publicado em ${fmtData(ac.dj)} · ${esc(D.orgaos[ac.o] || "")}`);
       if (pub && !ac && !noAcervo.length) notas.push(`Acórdão publicado no DJEN em ${fmtData(pub.d)}, ainda sem ementa no acervo`);
       if (notaMono) notas.push(notaMono);
@@ -6737,9 +6882,9 @@
     res.innerHTML = `
       <div class="card card-pad">
         <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0">
-          <div class="stat" style="cursor:default"><span><b>${citTemas.size + citRG.size}</b><span>tema(s) citado(s)${citRG.size && citTemas.size ? ` (${citRG.size} do STF)` : citRG.size ? " do STF" : ""}</span></span></div>
-          <div class="stat" style="cursor:default"><span><b>${citProc.size}</b><span>precedente(s) do STJ citado(s)</span></span></div>
-          <div class="stat" style="cursor:default"><span><b>${citSum.size + citSF.size}</b><span>súmula(s) citada(s)${comSTF() ? "" : " do STJ"}</span></span></div>
+          <div class="stat" style="cursor:default"><span><b>${citTemas.size + citRG.size}</b><span>${citTemas.size + citRG.size === 1 ? "tema citado" : "temas citados"}${citRG.size && citTemas.size ? ` (${citRG.size} do STF)` : citRG.size ? " do STF" : ""}</span></span></div>
+          <div class="stat" style="cursor:default"><span><b>${citProc.size}</b><span>${citProc.size === 1 ? "precedente do STJ citado" : "precedentes do STJ citados"}</span></span></div>
+          <div class="stat" style="cursor:default"><span><b>${citSum.size + citSF.size}</b><span>${citSum.size + citSF.size === 1 ? "súmula citada" : "súmulas citadas"}${comSTF() ? "" : " do STJ"}</span></span></div>
         </div>
         ${alertas.length ? `<p class="aviso" role="alert" style="margin-top:12px">${ico("alerta")}<span><b>Pontos de atenção:</b> ${alertas.map(esc).join("; ")}.</span></p>` : ""}
         ${semAlerta ? `<p class="aviso ok" style="margin-top:12px">${ico("verificar")}<span><b>Nenhum ponto de atenção encontrado</b> nos temas e súmulas ${comSTF() ? "" : "do STJ "}citados. Os precedentes não encontrados nesta base continuam a merecer conferência no site do tribunal.</span></p>` : ""}
@@ -6785,8 +6930,17 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.10.02";
+  const VERSAO = "2026.12.22";
   const NOVIDADES = [
+    ["2026-12-22", [
+      "Destaques, Seleção automática: o período agora vai até o começo da base, com 12 meses, 5 anos, ano, intervalo de datas ou toda a base.",
+      "Ementas: itens numerados (1., 3.1, a) sempre alinhados, em todos os formatos publicados pelo STJ; cada item da tese de julgamento em sua própria linha.",
+      "Ao salvar, as pastas aparecem junto do marcador; os avisos na tela não se acumulam mais.",
+      "Resumo da semana: botões para copiar a tese, a questão ou o destaque, com a citação, sem abrir o item.",
+      "“Expandir ementas”, na Pesquisa, abre as ementas de todos os cartões.",
+      "Saiu da ficha do julgado o quadro “A ementa menciona”; os temas já abertos deixaram de ficar com o título em cinza.",
+      "Relevância: agravos contra a negativa de seguimento do recurso extraordinário e recursos não conhecidos não entram mais nos Destaques nem no carrossel.",
+    ]],
     ["2026-12-19", [
       "Meu radar em pastas: as novidades vêm separadas por assunto, processo ou OAB acompanhado; processos e blocos do panorama abrem e fecham, e as fontes sem resultado viram uma linha só.",
       "Fichas de temas e acórdãos mais enxutas: as ações secundárias ficam no botão “Mais”, e linha do tempo, processos vinculados e dados do julgado abrem e fecham.",
@@ -6899,7 +7053,7 @@
       </div>
       <div class="card card-pad texto-serif" id="sb-sobre" role="tabpanel" style="max-width:820px;margin-top:14px"${abaS === "sobre" ? "" : " hidden"}>
       <div class="sobre-situacao"><p>${esc($("#rod-fonte")?.textContent || "")}</p><p>${$("#rod-atualizado")?.innerHTML || ""}</p></div>
-      <p>O Radar STJ organiza a jurisprudência do Superior Tribunal de Justiça a partir do <a href="https://dadosabertos.web.stj.jus.br/" target="_blank" rel="noopener">Portal de Dados Abertos do STJ</a>. Uma rotina automática consulta o portal todos os dias, às 7h (horário de Brasília), e publica o que houver de novo.</p>
+      <p>O Radar STJ organiza a jurisprudência do Superior Tribunal de Justiça a partir do <a href="https://dadosabertos.web.stj.jus.br/" target="_blank" rel="noopener">Portal de Dados Abertos do STJ</a>. Uma rotina automática consulta o portal às segundas, quartas e sextas, por volta do meio-dia (horário de Brasília), e publica o que houver de novo.</p>
       <h3 style="font-family:var(--ui)">Fontes</h3>
       <ul>
         <li><b>Acórdãos (espelhos):</b> ementa, tese, relator, datas e referências legislativas da Corte Especial, das Seções e das Turmas. O STJ divulga um arquivo por mês e órgão, poucos dias após o fim do mês. O acervo reúne ${fmtInt(total)} acórdãos, desde ${m.meses.length ? fmtMesL(m.meses.map((x) => x.m).sort()[0]) : "—"}, e é ampliado aos poucos. Os anos anteriores a maio de 2022 vêm do arquivo histórico que o STJ publica com todos os espelhos até aquela data. Na Pesquisa, o filtro Período permite escolher de um mês a todo o acervo (um ano, desde um ano ou um intervalo de datas); os períodos longos são percorridos em sequência, com o progresso na tela.</li>
@@ -6918,18 +7072,11 @@
       </ul>
       <p>A pesquisa de acórdãos do STF tem proteção contra acesso automatizado e não é reproduzida aqui: no modo STF, o menu leva à pesquisa no site do próprio Tribunal. As seções que dependem dos dados do STJ (Atualize-se, Resumo da semana, Destaques, Meu radar, Pesquisa de acórdãos e Pautas) aparecem só nos modos com o STJ.</p>
       <h3 style="font-family:var(--ui)">Como a relevância é calculada</h3>
-      <p>Cada acórdão recebe uma pontuação automática. Somam pontos o julgamento pela Corte Especial (+5) ou por Seção (+4), a tese jurídica registrada (+6), a afetação ao rito repetitivo (+6), os embargos de divergência (+4), o tema repetitivo (+3) e as menções a superação ou mudança de entendimento e a questão nova (+4), a modulação e a distinção (+3) e a divergência (+2). Perdem pontos os agravos internos e os embargos de declaração (−1) e os fundamentos de rotina, como Súmula 7, Súmulas 283/284 do STF, embargos rejeitados e reexame de provas (até −4).</p>
+      <p>Cada acórdão recebe uma pontuação automática. Somam pontos o julgamento pela Corte Especial (+5) ou por Seção (+4), a tese jurídica registrada (+6), a afetação ao rito repetitivo (+6), os embargos de divergência (+4), o tema repetitivo (+3) e as menções a superação ou mudança de entendimento (exceto em agravos e embargos) e a questão nova (+4), a modulação e a distinção (+3) e a divergência (+2). Sem tese, os recursos não conhecidos, a divergência não demonstrada e os agravos contra a negativa de seguimento do recurso extraordinário ficam com no máximo 4 pontos e não entram nos Destaques. Perdem pontos os agravos internos e os embargos de declaração (−1) e os fundamentos de rotina, como Súmula 7, Súmulas 283/284 do STF, embargos rejeitados e reexame de provas (até −4).</p>
       <p>No Atualize-se entram apenas julgados com uma tese legível: a tese jurídica ou os itens da tese de julgamento com conteúdo próprio. Ficam de fora os embargos de declaração, os agravos em recurso extraordinário, os recursos não conhecidos ou desprovidos sem tese e os julgados de repetitivo cuja tese já aparece como “tese firmada”. Esses acórdãos continuam nos Destaques e na Pesquisa. A tese de julgamento de cada acórdão é lida item por item. Saem da fila os julgados em que todos os itens apenas aplicam óbices ou entendimentos consolidados (Súmulas 5, 7, 83, 182, 211, 282 e 284, prequestionamento, embargos de declaração, prisão preventiva por fundamentação usual, dosimetria), e perdem posição os que repetem em série a mesma tese. Quando só parte dos itens tem conteúdo próprio, o cartão mostra apenas esses itens; a tese completa continua na ementa.</p>
       <p>Com 10 pontos ou mais, o acórdão recebe o selo <b>sinal forte de relevância</b>, o único exibido nos cartões. As faixas de 6 a 9 pontos (relevante) e de 2 a 5 (acompanhar) não aparecem como selo, mas continuam servindo para ordenar a lista e para o filtro de relevância dos Destaques. A pontuação indica prioridade de leitura, e não a força vinculante do precedente; passe o cursor sobre o selo para ver os pontos de cada acórdão. A área do direito é identificada pelas palavras da verbetação. É uma triagem para orientar a leitura, e não uma avaliação jurídica.</p>
       <h3 style="font-family:var(--ui)">O que significam as marcas dos julgados</h3>
-      <p>Nos cartões aparecem só duas marcas objetivas: <b>Afetação ao rito repetitivo</b> (o STJ vai firmar uma tese para todos os casos iguais, e os processos sobre o tema podem ficar suspensos); <b>Firmou a tese</b> (acórdão do próprio julgamento de um tema repetitivo, de observância obrigatória pelo art. 927, III, do CPC); e <b>Processo vinculado</b> (o processo consta da lista oficial do tema, mas o acórdão é outro, como embargos de declaração). As duas últimas vêm da lista oficial de processos de cada tema, não das palavras da ementa; quando o julgado só cita um tema, isso aparece na linha “Cita Tema …”. Na página do julgado, o quadro “A ementa menciona” reúne as indicações tiradas das palavras da ementa, que servem de pista e devem ser conferidas no texto:</p>
-      <ul>
-        <li><b>Distinção (distinguishing):</b> o julgado explica por que um precedente não se aplica ao caso, por serem os fatos diferentes.</li>
-        <li><b>Divergência:</b> a ementa trata de dissídio jurisprudencial ou de embargos de divergência. Com frequência, é apenas para dizer que a divergência não foi demonstrada.</li>
-        <li><b>Mudança de entendimento (overruling):</b> a ementa fala em superação ou revisão da jurisprudência anterior.</li>
-        <li><b>Questão nova:</b> a ementa diz que o tema ainda não tinha precedentes no STJ.</li>
-        <li><b>Modulação de efeitos:</b> o tribunal definiu a partir de quando o entendimento passa a valer.</li>
-      </ul>
+      <p>Nos cartões aparecem só duas marcas objetivas: <b>Afetação ao rito repetitivo</b> (o STJ vai firmar uma tese para todos os casos iguais, e os processos sobre o tema podem ficar suspensos); <b>Firmou a tese</b> (acórdão do próprio julgamento de um tema repetitivo, de observância obrigatória pelo art. 927, III, do CPC); e <b>Processo vinculado</b> (o processo consta da lista oficial do tema, mas o acórdão é outro, como embargos de declaração). As duas últimas vêm da lista oficial de processos de cada tema, não das palavras da ementa; quando o julgado só cita um tema, isso aparece na linha “Cita Tema …”.</p>
       <h3 style="font-family:var(--ui)">Como ler as cores</h3>
       <p>As cores têm sempre o mesmo significado em todas as telas.</p>
       <div class="legenda-cores">
@@ -6947,7 +7094,7 @@
       <h3 style="font-family:var(--ui)">Decisões monocráticas</h3>
       <p>As decisões monocráticas terminativas publicadas desde janeiro de 2021 vêm do conjunto “Íntegras de Decisões Terminativas e Acórdãos do Diário da Justiça”, dos Dados Abertos do STJ. O site guarda apenas os dados de identificação: processo, recurso interno (agravo, embargos etc.), ministro, data de publicação e desfecho; o número do processo abre a decisão oficial (PDF) no site do STJ. Elas aparecem na busca pelo número do processo, no Verificar petição, na página do acórdão (“Decisões monocráticas neste processo”) e no Meu radar, para os processos acompanhados. Não entram na pesquisa por palavras, porque o texto não é guardado. Processos em segredo de justiça não constam do conjunto.</p>
       <h3 style="font-family:var(--ui)">Salvos</h3>
-      <p>Acórdãos, publicações do DJEN, temas, notas do Informativo, teses e pautas podem ser salvos pelo marcador e ficam na aba Salvos, no menu à esquerda. Lá é possível separá-los em pastas (por tese, cliente ou processo; um item pode estar em várias), marcá-los como favoráveis ou desfavoráveis (no penal, à defesa), anotá-los, filtrá-los por tipo e matéria, buscar nas anotações e copiar as citações de uma pasta de uma só vez. Um acórdão salvo a partir do DJEN passa a exibir a ementa completa assim que o STJ divulgar o arquivo mensal. Os salvos ficam guardados neste navegador.</p>
+      <p>Acórdãos, publicações do DJEN, temas, notas do Informativo, teses e pautas podem ser salvos pelo marcador e ficam na aba Salvos, no menu à esquerda. Lá é possível separá-los em pastas (por tese, cliente ou processo; um item pode estar em várias), marcá-los como favoráveis ou desfavoráveis (no penal, à defesa), anotá-los, filtrá-los por tipo e matéria, buscar nas anotações e copiar as citações de uma pasta de uma só vez. Um acórdão salvo a partir do DJEN passa a exibir a ementa completa assim que o STJ divulgar o arquivo mensal. Os salvos ficam guardados na sua conta.</p>
       <h3 style="font-family:var(--ui)">Informativo do STJ</h3>
       <p>A aba Destaques abre com o Informativo de Jurisprudência, publicado pelo próprio STJ com as teses selecionadas pela novidade e pela repercussão. Cada nota traz o tema, o destaque (a tese) e o processo; as mais recentes também entram no Atualize-se e no Meu radar. A “Seleção automática” continua disponível na segunda aba. O acervo vai desde as primeiras edições: as últimas edições abrem de imediato e, ao buscar em todas as edições ou escolher uma data ou edição antiga, o site carrega as demais por ano. Nas edições antigas, anteriores ao formato atual, o texto é a nota narrativa original e a matéria é deduzida pelos termos da nota. As edições novas são lidas automaticamente do PDF oficial de cada edição, publicado pelo STJ.</p>
       <h3 style="font-family:var(--ui)">Resumo da semana</h3>
@@ -6959,10 +7106,10 @@
       <h3 style="font-family:var(--ui)">Súmulas</h3>
       <p>A aba Súmulas reúne todos os enunciados do STJ, conferidos diariamente no arquivo oficial de verbetes do Tribunal, com a situação (vigente, cancelada ou com redação alterada), o órgão que aprovou, as datas de julgamento e de publicação e a matéria.</p>
       <h3 style="font-family:var(--ui)">Privacidade e segurança</h3>
-      <p>O seu radar (assuntos, processos e OAB), os itens salvos, as pastas e as anotações ficam apenas no seu navegador e se perdem se os dados do navegador forem apagados; use a cópia de segurança (em Salvos ou no Meu radar) para guardá-los ou levá-los a outro aparelho. O link do Meu radar leva os termos, processos e OABs acompanhados: quem o receber poderá vê-los.</p>
+      <p>O seu radar (assuntos, processos e OAB), os itens salvos, as pastas, as anotações e o progresso de leitura ficam neste navegador e na sua conta, guardada no Supabase (o serviço de login do site), para aparecerem em qualquer aparelho em que você entrar. Cada conta só lê e grava os próprios dados. Evite registrar nas anotações informações sigilosas de clientes. O link do Meu radar leva os termos, processos e OABs acompanhados: quem o receber poderá vê-los.</p>
       <p>A verificação de petição roda no seu computador, e o texto não é enviado a nenhum servidor. Os leitores de PDF (PDF.js) e de DOCX (Mammoth) ficam hospedados no próprio site, em versões fixas conferidas pelo hash, e a política de segurança da página impede que ela carregue código, fontes ou imagens de outros endereços ou envie dados para eles.</p>
       <h3 style="font-family:var(--ui)" id="sobre-fontes">Situação da base</h3>
-      <p>Última execução da rotina: ${new Date(m.atualizadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}. A rotina roda todos os dias, às 7h; cada fonte tem o próprio ritmo de publicação no STJ.</p>
+      <p>Última execução da rotina: ${new Date(m.atualizadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}. A rotina roda às segundas, quartas e sextas, por volta do meio-dia; cada fonte tem o próprio ritmo de publicação no STJ.</p>
       ${tabelaFontes(m)}
       <p> ${fmtInt(total)} acórdãos de ${m.meses.length ? fmtMes(m.meses[m.meses.length - 1].m) : "—"} a ${m.meses.length ? fmtMes(m.meses[0].m) : "—"}; ${fmtInt(m.temas?.n)} precedentes qualificados; ${fmtInt(m.pautas?.n)} processos em pauta; ${fmtInt(m.destaques?.n)} destaques nos últimos 3 meses.</p>
       ${m.erros?.length ? `<p class="aviso">${ico("alerta")}<span>Na última execução, parte das fontes não respondeu (${esc(m.erros.join("; "))}). Os dados anteriores foram mantidos.</span></p>` : ""}
