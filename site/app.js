@@ -1176,7 +1176,7 @@
   const RE_TIT_TESE = /^teses? de julgamento\s*:?$/i;
   const RE_REF_EM = /^(dispositivos? relevantes? citados?|jurisprud[eê]ncia relevante citada|legisla[cç][aã]o relevante citada)/i;
   function partesEmenta(corpo) {
-    const ps = corpo.flatMap((x) => {
+    const blocos = corpo.flatMap((x) => {
       x = x.trim();
       if (!x || SEC_EM.test(x) || !(x.match(SEC_INLINE) || []).length) return [x];
       return x.replace(SEC_INLINE, (_, esp, r, nome) => `\n${r}. ${nome.toUpperCase()}\n`).split("\n").map((l) => l.trim())
@@ -1190,8 +1190,39 @@
         return its.length > 1 || /^1\s?[.)]/.test(its[0]) ? [`${m[1]}:`, ...its] : [l];
       });
     }).filter(Boolean);
+    const ps = fatiarItens(blocos);
     const estruturada = ps.some((x) => SEC_EM.test(x));
     return { ps, estruturada };
+  }
+  // Itens grudados no fim de outro ("4. Dos requisitos 4.1. Relevância…", "…provimento. 3. Agravo…"): cada um ganha o próprio
+  // parágrafo. Só corta quando o número é exatamente o próximo da contagem e não aparece adiante, no lugar certo.
+  const RE_REM_EM = /(?:(?:^|[\s("“])(?:(?:arts?|artigos?|n|ns|nº|n[.º°]|inc|incisos?|itens|item|al[íi]nea|cl[áa]usulas?|temas?|s[úu]mulas?|leis?|lc|cap[íi]tulos?|t[óo]picos?|fls?|p|pp|vol|par[áa]grafos?|enunciados?|teses?)\.?|e|ou|a)|§+|[,/(–-])\s*$/i;
+  function fatiarItens(ps) {
+    const sai = [], cab = ps.map((x) => (SEC_EM.test(x) ? null : numItem(x)));
+    let u = null;
+    ps.forEach((x, i) => {
+      const it = cab[i];
+      if (it?.n?.length) u = { a: it.n[0], b: it.n[1] || 0 };
+      if (SEC_EM.test(x)) { sai.push(x); return; }
+      const prox = cab.slice(i + 1).find((y) => y?.n?.length), adiante = prox ? prox.n.slice(0, 2).join(".") : "";
+      let ini = 0;
+      for (const m of x.matchAll(/\s(\d{1,2})(?:\.(\d{1,2}))?(\s?(?:[.)]\s*[-–]?|[-–])\s*|\s+)(?=["“”'‘([]?[A-ZÀ-Ý])/g)) {
+        const a = +m[1], b = m[2] ? +m[2] : 0, antes = x.slice(ini, m.index).trimEnd(), so = !/[.)–-]/.test(m[3]);
+        if (!antes || (so && !b) || RE_REM_EM.test(antes) || adiante === (b ? `${a}.${b}` : String(a))) continue;
+        const fim = /[.;:!?"”)\]]$/.test(antes);
+        const ok = !u ? a === 1 && !b && fim : b ? (a === u.a && b === u.b + 1 && (fim || b === 1)) || (a === u.a + 1 && b === 1 && fim) : a === u.a + 1 && fim;
+        if (!ok) continue;
+        sai.push(antes); ini = m.index + 1; u = { a, b };
+      }
+      sai.push(x.slice(ini).trim());
+    });
+    return sai.filter(Boolean);
+  }
+  // Linhas da ementa: a verbetação e os itens. Quando tudo vem num parágrafo só, a verbetação termina onde começa o item 1.
+  function linhasEm(em) {
+    const l = String(em || "").split("\n"), m = /[.;:!?"”)\]]\s+(?=1\s?[.)–-]\s*["“(]?[A-ZÀ-Ý](?:[a-zà-ú]|\s[a-zà-ú])|I\s*[.–-]\s*caso em exame)/i.exec(l[0].length > 300 ? l[0] : "");
+    if (m && /[A-ZÀ-Ý]/.test(l[0][m.index + m[0].length + 2] || "A") && /\s(?:de|que|do|da|e|o|a)\s/.test(l[0].slice(m.index))) l.splice(0, 1, l[0].slice(0, m.index + 1), l[0].slice(m.index).replace(/^\S\s+/, ""));
+    return l;
   }
     // "Tema 399 do STF", "Tema 1.080/STJ", "Tema Repetitivo 1080": o número abre a ficha do tema sem sair da tela.
   function linkPrecedentes(html) {
@@ -1221,7 +1252,9 @@
       if (RE_TIT_TESE.test(x)) { out.push(`<p class="em-tese-tit">${esc(x.replace(/\s*:$/, ""))}</p>`); return; }
       const txt = it ? it.txt : x;
       const ehDisp = !emTese && (!estruturada ? i === ps.length - 1 && /(provid|conhecid|rejeitad|acolhid|denegad|concedid|prejudicad|homologad|julgad)[oa]s?\.?$/i.test(x) : /dispositivo/.test(sec) && /^(agravo|recurso|embargos|ordem|habeas|pedido|a[cç][aã]o|conflito|reclama|mandado)/i.test(txt));
-      const cls = ehRef ? " em-ref" : ehDisp ? " em-disp" : "";
+      // "4. Dos requisitos da relevância", seguido de 4.1: é título dos subitens.
+      const ehTit = it?.n?.length === 1 && txt.length < 110 && !/[.;]$/.test(txt) && itens[i + 1]?.n?.length === 2 && itens[i + 1].n[0] === it.n[0];
+      const cls = ehRef ? " em-ref" : ehDisp || ehTit ? " em-disp" : "";
       if (it) { if (it.n?.length) comNum = true; out.push(paragrafoNum(it, fmt(txt), `${ehSub(it) ? " sub" : ""}${cls}`)); return; }
       // Parágrafo sem número entre itens numerados: alinha-se ao texto deles, e não à margem.
       out.push(`<p class="em-p${nums.length && (estruturada || comNum) ? " rec" : ""}${cls}">${fmt(txt)}</p>`);
@@ -1249,7 +1282,7 @@
     REG_AC.set(String(r.id), r);
     const termos = opts.termos || [];
     const em = r.em || r.h || "";
-    const [cab, ...corpo] = em.split("\n");
+    const [cab, ...corpo] = linhasEm(em);
     const niv = nivelAc(r.s ?? 0) === "alta" ? "alta" : "";
     const salvo = !!P.salvos[`a:${r.id}`];
     const motivos = (r.rz || []).filter((k) => MOTIVOS_CARTAO.includes(k)).slice(0, 1).map(seloMotivo).join("") || seloRep(r);
@@ -1276,7 +1309,7 @@
       </div></li>`;
   }
   function minimoAcordao(r) {
-    return { k: "a", id: r.id, m: mesDe(r), cl: r.cl, n: r.n, o: r.o, rel: r.rel, dd: r.dd, dj: r.dj, reg: r.reg, h: (r.em || r.h || "").split("\n")[0], tese: r.tese, tj: r.tj, s: r.s, rz: r.rz, ar: r.ar, sa: r.sa };
+    return { k: "a", id: r.id, m: mesDe(r), cl: r.cl, n: r.n, o: r.o, rel: r.rel, dd: r.dd, dj: r.dj, reg: r.reg, h: linhasEm(r.em || r.h)[0], tese: r.tese, tj: r.tj, s: r.s, rz: r.rz, ar: r.ar, sa: r.sa };
   }
   function abrirEmentaCard(li, abrir) {
     const e = li.querySelector(".expansivel"), b = li.querySelector('[data-a="ementa"]'); if (!e) return;
@@ -1304,7 +1337,7 @@
     }
     if (!r) { abrirGaveta("Julgado", `${ref.cl} ${fmtNumProc(ref.n)}`, `<p class="texto-serif">${esc(frase(ref.h || ""))}</p><div class="acoes"><a class="btn btn-pri" href="${URLS.inteiroTeor(ref.reg, ref.dj)}" target="_blank" rel="noopener">Abrir inteiro teor no STJ ${ico("externo")}</a></div>`); return; }
     REG_AC.set(String(r.id), r);
-    const [cab, ...corpo] = (r.em || "").split("\n");
+    const [cab, ...corpo] = linhasEm(r.em);
     const salvo = !!P.salvos[`a:${r.id}`];
     await prepararRefRep();
     const motivos = (r.rz || []).filter((k) => MOTIVOS_CARTAO.includes(k)).map(seloMotivo).join("") + seloRep(r);
@@ -2251,7 +2284,7 @@
     } else {
       const r = it.r;
       REG_AC.set(String(r.id), r);
-      const cab = frase((r.em || r.h || "").split("\n")[0]);
+      const cab = frase(linhasEm(r.em || r.h)[0]);
       // Assunto em uma linha, no lugar do número do processo.
       const assunto = r.as ? frase(r.as).replace(/\.\s+(?=\p{Lu})/gu, " · ") : "";
       kicker = assunto ? `<span class="reel-assunto">${esc(assunto)}</span>` : `${esc(r.cl)} ${fmtNumProc(r.n)} · ${esc(it.org)}`;
@@ -3799,13 +3832,13 @@
     const mm = +String(o.d || "").slice(5, 7);
     const seloPub = mes && mm ? `<span class="selo acomp" title="Publicado no DJEN; o STJ divulga a ementa no arquivo mensal, em regra no início do mês seguinte">Publicado em ${MESES_L[mm - 1]} · ${em ? "ementa do texto integral" : `ementa em ${MESES_L[mm % 12]}`}</span>` : `<span class="selo acomp">Acórdão publicado</span>`;
     if (em) {
-      const [cab, ...resto] = em.split("\n");
+      const [cab, ...resto] = linhasEm(em);
       nota = `${res ? `${esc(res)}. ` : ""}Ementa tirada do texto integral publicado pelo STJ; a versão do arquivo mensal entra no início do mês seguinte.`;
       return `<li class="card item item-radar item-djen com-ementa">
       <div class="item-cab">${nivel}<span class="item-tit">${esc(tit)}</span>${seloPub}${novo}
         <span class="meta"><span>DJEN ${fmtData(o.d)}</span>${D.orgaos[o.tr] ? `<span>${esc(D.orgaos[o.tr])}</span>` : ""}${o.rel ? `<span>Rel. ${esc(titulo(o.rel))}</span>` : ""}</span></div>
       <p class="verb">${esc(frase(cab))}</p>
-      ${resto.length ? `<div class="expansivel"><div><div class="texto-serif">${resto.map((x) => `<p>${esc(x)}</p>`).join("")}</div></div></div>` : ""}
+      ${resto.length ? `<div class="expansivel"><div>${ementaHTML(resto)}</div></div>` : ""}
       <p class="nota djen-res">${nota}</p>
       <div class="acoes">${resto.length ? `<button type="button" class="link-acao" data-djen-em>Ver ementa completa</button>` : ""}<a class="link-acao" href="${URLS.inteiroTeor(o.reg, o.d)}" target="_blank" rel="noopener">Inteiro teor oficial ${ico("externo")}</a>
         <a class="link-acao" href="${URLS.processo(o.reg)}" target="_blank" rel="noopener">Consulta processual ${ico("externo")}</a>
@@ -6852,9 +6885,10 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.22c";
+  const VERSAO = "2026.12.22d";
   const NOVIDADES = [
     ["2026-12-22", [
+      "Ementas: itens que o STJ publica grudados no mesmo parágrafo (4. … 4.1. …) agora aparecem separados, em toda a base.",
       "Filtros refeitos em todas as telas: um único botão abre o painel, com caixas de marcar e “Todos” no alto de cada lista; o que está aplicado aparece em etiquetas que saem com um clique.",
       "Destaques, Seleção automática: o período agora vai até o começo da base, com 12 meses, 5 anos, ano, intervalo de datas ou toda a base.",
       "Ementas: itens numerados (1., 3.1, a) sempre alinhados, em todos os formatos publicados pelo STJ; cada item da tese de julgamento em sua própria linha.",
