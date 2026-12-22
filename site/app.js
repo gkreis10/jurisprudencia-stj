@@ -84,6 +84,7 @@
     "polegar-b": "<path d=\"M17 14V2\" /><path d=\"M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z\" />",
     circulo: "<circle cx=\"12\" cy=\"12\" r=\"10\" />",
     link: "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />",
+    filtros: "<path d=\"M4 7h16\" /><path d=\"M7 12h10\" /><path d=\"M10 17h4\" />",
     filtro: "<polygon points=\"22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3\" />",
   };
   // Contador do menu: troca o número e, se ele mudou depois da primeira exibição, dá um leve pulso.
@@ -247,14 +248,18 @@
 
   // Grupo de assuntos (segundo nível do filtro): "g|matéria|grupo" vale todos os assuntos do grupo.
   const subsDoGrupo = (a, g) => Object.keys(SUBAREAS[a] || {}).filter((k) => (SUBGRUPO[a]?.[k] || "") === g).map((k) => `${a}/${k}`);
-  // Alterna um grupo na seleção de matérias. est: { tudo, nenhum, areas } (areas = matérias listadas).
-  function alternarGrupoMat(cur, val, est) {
-    const [, a, g] = val.split("|"), gs = subsDoGrupo(a, g), outros = Object.keys(SUBAREAS[a] || {}).map((k) => `${a}/${k}`).filter((x) => !gs.includes(x));
-    if (est.nenhum) { est.nenhum = false; return gs; }
-    if (est.tudo) return [...est.areas.filter((x) => x !== a), ...outros];
-    if (cur.includes(a)) return [...cur.filter((x) => x !== a), ...outros];
-    if (gs.every((x) => cur.includes(x))) { const l = cur.filter((x) => !gs.includes(x)); if (!l.length) est.nenhum = true; return l; }
-    return [...new Set([...cur, ...gs])];
+  // Marca ou desmarca uma matéria, um assunto ("civil/contratos") ou um grupo de assuntos ("g|civil|Contratos").
+  function alternarMat(lista, v) {
+    const s = new Set(lista), subs = (a) => Object.keys(SUBAREAS[a] || {}).map((k) => `${a}/${k}`);
+    const abre = (a) => { if (s.delete(a)) subs(a).forEach((x) => s.add(x)); };
+    if (v.startsWith("g|")) {
+      const [, a, g] = v.split("|"), gs = subsDoGrupo(a, g), on = s.has(a) || gs.every((x) => s.has(x));
+      abre(a); gs.forEach((x) => (on ? s.delete(x) : s.add(x)));
+    } else if (v.includes("/")) { const a = v.split("/")[0], on = s.has(a) || s.has(v); abre(a); if (on) s.delete(v); else s.add(v); }
+    else { const on = s.has(v); subs(v).forEach((x) => s.delete(x)); if (on) s.delete(v); else s.add(v); }
+    // Todos os assuntos marcados valem a matéria inteira.
+    for (const a of Object.keys(AREAS)) { const sb = subs(a); if (sb.length && sb.every((x) => s.has(x))) { sb.forEach((x) => s.delete(x)); s.add(a); } }
+    return [...s];
   }
   // Seleção igual a um grupo inteiro: "Civil · Seguros".
   function rotGrupoMat(sel) {
@@ -278,37 +283,6 @@
   const seloArea = (k, attrs = "") => `<span class="selo area" style="--h:${AREA_COR[k] ?? 222}"${attrs}>${esc(AREAS[k] || k)}</span>`;
   // Selo da matéria com a submatéria, quando houver ("Civil · Contratos").
   const seloMat = (ar = [], sa = [], max = 1) => (ar || []).slice(0, max).map((a) => { const s = (sa || []).find((x) => x.startsWith(a + "/") && SUBAREAS[a]?.[x.split("/")[1]]); return `<span class="selo area" style="--h:${AREA_COR[a] ?? 222}"${s ? ` title="${esc(AREAS[a] || a)}: ${esc(rotMat(s, true))}"` : ""}>${esc(AREAS[a] || a)}${s ? `<span class="sub"> · ${esc(rotMat(s, true))}</span>` : ""}</span>`; }).join("");
-  // Seletor de matérias em dois painéis: à esquerda as matérias; à direita os assuntos
-  // da matéria aberta, agrupados como na lei de regência. No celular, um painel por vez.
-  function htmlMaterias({ cont, sel, aberta, todas = "Todas as matérias", op = (v) => `data-op="${esc(v)}"`, todasOn, selReal = sel }) {
-    const temSel = (a) => sel(a) || Object.keys(SUBAREAS[a] || {}).some((s) => sel(`${a}/${s}`));
-    const temReal = (a) => selReal(a) || Object.keys(SUBAREAS[a] || {}).some((s) => selReal(`${a}/${s}`));
-    // Sem contagem, a matéria só aparece se estiver marcada de fato (e não apenas por "todas marcadas").
-    const areas = Object.keys(AREAS).filter((a) => !cont || cont[a] || temReal(a));
-    if (cont) areas.sort((a, b) => (cont[b] || 0) - (cont[a] || 0));
-    const n = (v) => (cont ? `<span class="n">${fmtInt(cont[v] || 0)}</span>` : "");
-    const algum = areas.some(temSel);
-    const subsDe = (a) => Object.entries(SUBAREAS[a] || {}).filter(([k]) => !cont || cont[`${a}/${k}`] || selReal(`${a}/${k}`));
-    const larga = !matchMedia("(max-width: 860px)").matches;
-    // No computador, o painel da direita nunca fica vazio: abre a matéria marcada ou a primeira da lista.
-    if (larga && (aberta === undefined || aberta === "" || !areas.includes(aberta))) aberta = areas.find((a) => temSel(a) && subsDe(a).length) || areas.find((a) => subsDe(a).length) || "";
-    const esquerda = `<div class="mt2-areas" role="list"><button type="button" class="mt2-todas" ${op("")} aria-pressed="${todasOn ?? !algum}">${esc(todasOn === undefined ? todas : todasOn ? "Desmarcar todas" : "Marcar todas")}</button>${areas.map((a) => {
-      const subs = subsDe(a);
-      const attrs = subs.length ? `data-mt-abrir="${a}" aria-expanded="${aberta === a}"` : `${op(a)} aria-pressed="${sel(a)}"`;
-      return `<button type="button" class="mt2-area${subs.length ? "" : " folha"}${temSel(a) ? " marcada" : ""}${aberta === a ? " aberta" : ""}" style="--h:${AREA_COR[a] ?? 222}" ${attrs}><i></i><span class="nome">${esc(AREAS[a])}</span>${n(a)}${subs.length ? ico("seta") : ""}</button>`;
-    }).join("")}</div>`;
-    let direita = `<div class="mt2-subs vazio"><p class="nota">Escolha uma matéria para ver os assuntos.</p></div>`;
-    if (aberta && AREAS[aberta]) {
-      const subs = subsDe(aberta), grupos = [];
-      for (const [k, t] of subs) { const g = SUBGRUPO[aberta]?.[k] || ""; let gr = grupos.find((x) => x.g === g); if (!gr) grupos.push((gr = { g, itens: [] })); gr.itens.push([k, t]); }
-      direita = `<div class="mt2-subs" style="--h:${AREA_COR[aberta] ?? 222}">
-        <div class="mt2-subs-cab"><button type="button" class="mt2-voltar" data-mt-abrir="">${ico("seta", "gira")} Matérias</button><b>${esc(AREAS[aberta])}</b></div>
-        <button type="button" class="mt2-sub geral" ${op(aberta)} aria-pressed="${sel(aberta)}"><span>Todos os assuntos de ${esc(AREAS[aberta])}</span>${n(aberta)}</button>
-        ${grupos.map((gr) => `${gr.g && grupos.length > 1 ? `<button type="button" class="mt2-grupo" ${op(`g|${aberta}|${gr.g}`)} aria-pressed="${sel(aberta) || gr.itens.every(([k]) => sel(`${aberta}/${k}`))}" title="Marca ou desmarca todos os assuntos de “${esc(gr.g)}”">${esc(gr.g)}</button>` : ""}${gr.itens.map(([k, t]) => `<button type="button" class="mt2-sub" ${op(`${aberta}/${k}`)} aria-pressed="${sel(`${aberta}/${k}`)}"><span>${esc(t)}</span>${n(`${aberta}/${k}`)}</button>`).join("")}`).join("")}
-      </div>`;
-    }
-    return `<div class="mt2${aberta ? " com-aberta" : ""}">${esquerda}${direita}</div>`;
-  }
   const MOTIVOS = {
     ce: "Corte Especial", secao: "Seção", afetacao: "Afetação ao rito repetitivo", eresp: "Embargos de divergência",
     iac: "IAC / PUIL", tese: "Tese firmada", repetitivo: "Menção a recurso repetitivo", mudanca: "Sinal de mudança de entendimento",
@@ -2647,138 +2621,26 @@
         <div class="fd-progl"><div class="feed-prog"><i id="fd-prog"></i></div><span class="feed-cont" id="fd-cont"></span><button type="button" class="hab-chip" id="fd-hab" title="Sua constância: meta do dia, sequência e conquistas" aria-label="Sua constância">${chipHab()}</button></div>
       </div>
       <div class="feed" id="fd" tabindex="0" aria-label="Novidades da jurisprudência. Use as setas para navegar."></div>
-      <div class="fd-veu" id="fd-veu" hidden></div>
-      <div class="fd-pop" id="fd-pop" role="dialog" aria-modal="false" hidden></div>
       <div class="feed-nav"><button type="button" class="btn-ico" id="fd-ant" aria-label="Anterior">${ico("seta")}</button><button type="button" class="btn-ico" id="fd-prox" aria-label="Próximo">${ico("seta")}</button></div>`;
     const box = $("#fd");
     let vis = [], feitos = 0, atual = -1, obs = null, timer = null, ativoEl = null, ativoDesde = 0;
     const LOTE = 25;
 
     // ------------------------------------------------------------ filtros
-    const conta = (dim, pred) => todos.filter((x) => passaFeed(x, f, dim) && (!soNovos || !lidos()[x.k]) && pred(x)).length;
-    // Listas completas de cada filtro, gravadas ao desenhar o painel (para "todos menos um").
+    const noFiltro = (dim) => todos.filter((x) => passaFeed(x, f, dim) && (!soNovos || !lidos()[x.k]));
+    const somar = (dim, chave) => { const c = {}; for (const x of noFiltro(dim)) { const k = chave(x); if (k) c[k] = (c[k] || 0) + 1; } return c; };
     const tiposFd = Object.keys(FEED_TIPOS).filter((k) => todos.some((x) => x.tipo === k));
-    const ultTodos = { ar: [], tp: tiposFd, org: [], rel: [] }, nenhumFd = { ar: {}, tp: {}, org: {}, rel: {} };
-    const tudoFd = (dim) => !(dim === "rel" ? listaV(f.rel) : f[dim]).length && !nenhumFd[dim].nenhum;
-    const rotulo = {
-      ar: () => (f.ar.length === 1 ? rotMat(f.ar[0]) || "Matéria" : f.ar.length ? rotExcetoMat(f.ar, ultTodos.ar) || rotGrupoMat(f.ar) || `Matéria · ${f.ar.length}` : "Matéria"),
-      tp: () => (f.tp.length === 1 ? FEED_TIPOS[f.tp[0]].rot : f.tp.length ? rotExceto("Tipo", f.tp, ultTodos.tp, (k) => FEED_TIPOS[k]?.rot || k) || `Tipo · ${f.tp.length}` : "Tipo"),
-      per: () => (f.per ? PERIODOS.find((p) => p[0] === f.per)[1] : "Período"),
-      tese: () => (f.tese === "com" ? "Com tese" : f.tese === "sem" ? "Sem tese" : "Tese"),
-      org: () => (f.org.length === 1 ? f.org[0] : f.org.length ? rotExceto("Órgão", f.org, ultTodos.org, (x) => x) || `Órgão · ${f.org.length}` : "Órgão"),
-      rel: () => { const l = listaV(f.rel); return l.length === 1 ? relatorFmt(l[0]) : l.length ? `Relator · ${l.length}` : "Relator"; },
-      ord: () => (f.ord === "rec" ? "Ordenar: mais recentes" : "Ordenar: sugerida"),
-    };
-    const ativo = { ar: () => f.ar.length, tp: () => f.tp.length, per: () => f.per, tese: () => f.tese, org: () => f.org.length, rel: () => f.rel, ord: () => false };
-    const desenharFiltros = () => {
-      $("#fd-filtros").innerHTML = `<button type="button" class="fpill novos" id="fd-novos" aria-pressed="${soNovos}">${ico("raio")} Só não lidos</button>` + Object.keys(rotulo).map((k) => `<button type="button" class="fpill${k === "ord" ? " ordem" : ""}" data-fp="${k}" aria-pressed="${!!ativo[k]()}" aria-haspopup="dialog">${k === "ord" ? ico("ordem") : ""}${esc(rotulo[k]())}${ico("seta")}</button>`).join("")
-        + (nFiltros(f) ? `<button type="button" class="fpill limpar" id="fd-limpar">${ico("x")} Limpar</button>` : "");
-    };
-    const opcao = (dim, val, txt, n, marcado) => { const h = dim === "ar" && val ? AREA_COR[val] : null; return `<button type="button" class="chip${h != null ? " area" : ""}" data-op="${dim}" data-val="${esc(val)}" aria-pressed="${marcado}"${h != null ? ` style="--h:${h}"` : ""}>${h != null ? "<i></i>" : ""}${esc(txt)} <span class="n">${n === "" ? "" : fmtInt(n)}</span></button>`; };
-    function conteudoPop(dim) {
-      if (dim === "ar") {
-        const c = contarMat(todos.filter((x) => passaFeed(x, f, "ar") && (!soNovos || !lidos()[x.k])), (x) => x.ar, (x) => x.sa);
-        ultTodos.ar = Object.keys(AREAS).filter((a) => c[a]);
-        return `<h3>Matéria</h3>${htmlMaterias({ cont: c, sel: (v) => tudoFd("ar") || f.ar.includes(v), selReal: (v) => f.ar.includes(v), aberta: popAberta, todas: "Todas as matérias", op: (v) => `data-op="ar" data-val="${esc(v)}"`, todasOn: tudoFd("ar") })}<p class="nota">Escolha a matéria e, se quiser, um ou mais assuntos específicos. Dá para marcar mais de uma.</p>`;
-      }
-      if (dim === "ord") return `<h3>Ordenar por</h3><div class="chips">${[["", "Sugerida para você"], ["rec", "Mais recentes"]].map(([v, txt]) => `<button type="button" class="chip" data-op="ord" data-val="${v}" aria-pressed="${f.ord === v}">${txt}</button>`).join("")}</div><p class="nota">Sugerida: combina relevância, novidade, o seu radar e as matérias que você mais lê, alternando os tipos de novidade.</p>`;
-      if (dim === "tp") return `<h3>Tipo de novidade</h3>${botaoTodos(tudoFd("tp"), f.tp.length, ultTodos.tp.length, 'data-op="tp" data-val=""')}<div class="chips">${Object.entries(FEED_TIPOS).filter(([k]) => tiposFd.includes(k)).map(([k, v]) => opcao("tp", k, v.longo, conta("tp", (x) => x.tipo === k), tudoFd("tp") || f.tp.includes(k))).join("")}</div>`;
-      if (dim === "per") return `<h3>Período</h3><div class="chips">${PERIODOS.map(([d, txt]) => opcao("per", d, txt, conta("per", (x) => !d || Math.abs((new Date(hojeISO()) - new Date(x.d)) / 864e5) <= d), f.per === d)).join("")}</div><p class="nota">Pautas contam pela proximidade da sessão.</p>`;
-      if (dim === "tese") return `<h3>Tese</h3><div class="chips">${[["", "Todas"], ["com", "Com tese firmada ou de julgamento"], ["sem", "Sem tese"]].map(([v, txt]) => opcao("tese", v, txt, conta("tese", (x) => !v || (v === "com") === x.tese), f.tese === v)).join("")}</div>`;
-      if (dim === "org") {
-        const c = {}; todos.filter((x) => passaFeed(x, f, "org") && (!soNovos || !lidos()[x.k]) && x.org).forEach((x) => (c[x.org] = (c[x.org] || 0) + 1));
-        const ordemOrg = Object.values(D.orgaos);
-        const nomes = [...new Set([...ordemOrg, ...Object.keys(c), ...f.org])].filter((o) => c[o] || f.org.includes(o)).sort((a, b) => (ordemOrg.includes(a) ? ordemOrg.indexOf(a) : 999) - (ordemOrg.includes(b) ? ordemOrg.indexOf(b) : 999) || a.localeCompare(b, "pt"));
-        ultTodos.org = nomes;
-        return `<h3>Órgão julgador</h3>${botaoTodos(tudoFd("org"), f.org.length, nomes.length, 'data-op="org" data-val=""')}<div class="chips">${nomes.map((o) => opcao("org", o, o, c[o] || 0, tudoFd("org") || f.org.includes(o))).join("")}</div>`;
-      }
-      const c = {}; todos.filter((x) => passaFeed(x, f, "rel") && (!soNovos || !lidos()[x.k]) && x.rel).forEach((x) => { const k = titulo(x.rel); c[k] = (c[k] || 0) + 1; });
-      const lista = Object.entries(c).sort((a, b) => b[1] - a[1]);
-      ultTodos.rel = lista.map(([nome]) => nome);
-      return `<h3>Relator(a)</h3><input type="search" class="campo" id="fd-rel-q" placeholder="Digite o nome" autocomplete="off">
-        <div style="margin-top:10px">${botaoTodos(tudoFd("rel"), listaV(f.rel).length, lista.length, 'data-op="rel" data-val=""')}</div>
-        <div class="chips" id="fd-rel-l">${lista.map(([nome, n]) => opcao("rel", nome, nome, n, tudoFd("rel") || listaV(f.rel).some((r) => norm(r) === norm(nome)))).join("")}</div>`;
-    }
-    const pop = $("#fd-pop"), veu = $("#fd-veu");
-    let popDim = "", popAberta = "";
-    function abrirPop(dim, botao) {
-      // Mesmo painel já aberto: redesenha no lugar, mantendo rolagem e texto digitado.
-      const mesmo = popDim === dim && !pop.hidden;
-      const rol = mesmo ? [pop, ...$$(".mt2-areas, .mt2-subs", pop)].map((el) => el.scrollTop) : [];
-      const qAnt = mesmo ? ($("#fd-rel-q", pop)?.value || "") : "";
-      if (popDim !== dim) { popAberta = dim === "ar" ? (f.ar[0] || "").split("/")[0] : ""; if (nenhumFd[dim]) nenhumFd[dim].nenhum = false; }
-      popDim = dim;
-      pop.innerHTML = `<div class="fd-pop-cab"><span class="alca"></span><button type="button" class="btn-ico" data-fechar-pop aria-label="Fechar">${ico("x")}</button></div>${conteudoPop(dim)}`;
-      const folha = matchMedia("(max-width: 860px)").matches;
-      if (mesmo) {
-        [pop, ...$$(".mt2-areas, .mt2-subs", pop)].forEach((el, k) => { if (rol[k] != null) el.scrollTop = rol[k]; });
-        const q0 = $("#fd-rel-q", pop);
-        if (q0) { q0.value = qAnt; const t = norm(qAnt); $$("#fd-rel-l [data-op]", pop).forEach((b) => { b.hidden = !!t && !!b.dataset.val && !norm(b.dataset.val).includes(t); }); q0.addEventListener("input", () => { const t2 = norm(q0.value); $$("#fd-rel-l [data-op]", pop).forEach((b) => { b.hidden = !!t2 && !!b.dataset.val && !norm(b.dataset.val).includes(t2); }); }); }
-        return;
-      }
-      pop.classList.toggle("folha", folha);
-      pop.classList.toggle("largo", dim === "ar");
-      if (!folha) {
-        const r = botao.getBoundingClientRect();
-        const x = Math.max(12, Math.min(r.left, innerWidth - (dim === "ar" ? 676 : 400)));
-        pop.style.left = `${x}px`; pop.style.top = `${r.bottom + 8}px`; pop.style.transformOrigin = `${Math.round(r.left + r.width / 2 - x)}px top`;
-      } else { pop.style.left = ""; pop.style.top = ""; pop.style.transformOrigin = ""; }
-      pop.hidden = false; veu.hidden = !folha;
-      requestAnimationFrame(() => { pop.classList.add("vis"); veu.classList.add("vis"); });
-      const q = $("#fd-rel-q", pop);
-      if (q) {
-        if (!folha) q.focus();
-        q.addEventListener("input", () => { const t = norm(q.value); $$("#fd-rel-l [data-op]", pop).forEach((b) => { b.hidden = !!t && !norm(b.dataset.val).includes(t); }); });
-      }
-    }
-    function fecharPop() {
-      if (pop.hidden) return;
-      pop.classList.remove("vis"); veu.classList.remove("vis"); popDim = "";
-      setTimeout(() => { if (!pop.classList.contains("vis")) { pop.hidden = true; veu.hidden = true; } }, 200);
-    }
-    const aplicar = () => { salvarP(); desenharFiltros(); montar(); };
-    pop.addEventListener("click", (e) => {
-      if (e.target.closest("[data-fechar-pop]")) return fecharPop();
-      const ab = e.target.closest("[data-mt-abrir]");
-      if (ab) { popAberta = ab.dataset.mtAbrir; const ar0 = $(".mt2-areas", pop)?.scrollTop || 0; abrirPop("ar", $('[data-fp="ar"]')); const ar1 = $(".mt2-areas", pop); if (ar1) ar1.scrollTop = ar0; const sb = $(".mt2-subs", pop); if (sb) sb.scrollTop = 0; return; }
-      const b = e.target.closest("[data-op]"); if (!b) return;
-      const { op, val } = b.dataset;
-      const antes = JSON.stringify(f);
-      if (op === "ar") {
-        const est = nenhumFd.ar;
-        if (!val) { const eraTudo = tudoFd("ar"); f.ar = []; est.nenhum = eraTudo; }
-        else if (val.startsWith("g|")) { const e2 = { tudo: tudoFd("ar"), nenhum: est.nenhum, areas: ultTodos.ar }; f.ar = alternarGrupoMat(f.ar, val, e2); est.nenhum = e2.nenhum; }
-        else if (est.nenhum) { est.nenhum = false; f.ar = [val]; }
-        else if (tudoFd("ar")) {
-          // Tudo marcado: a matéria (ou o assunto) tocada sai; no assunto, ficam os demais assuntos da matéria.
-          const [a, sub] = val.split("/");
-          f.ar = ultTodos.ar.filter((x) => x !== a);
-          if (sub) f.ar.push(...Object.keys(SUBAREAS[a] || {}).filter((k) => k !== sub).map((k) => `${a}/${k}`));
-        } else {
-          // Geral e específica não se acumulam: marcar uma desmarca a outra.
-          const mae = val.split("/")[0];
-          f.ar = f.ar.includes(val) ? f.ar.filter((x) => x !== val) : [...f.ar.filter((x) => (val.includes("/") ? x !== mae : !x.startsWith(val + "/"))), val];
-          if (!f.ar.length) est.nenhum = true;
-        }
-      }
-      else if (op === "tp" || op === "org") { f[op] = alternarTodos(f[op], ultTodos[op], val, nenhumFd[op]); }
-      if (op === "ord") f.ord = val;
-      if (op === "per") f.per = +val;
-      if (op === "tese") f.tese = val;
-      if (op === "rel") f.rel = alternarTodos(listaV(f.rel), ultTodos.rel, val, nenhumFd.rel).join("|");
-      if (JSON.stringify(f) !== antes) aplicar(); else desenharFiltros();
-      if (op === "per" || op === "tese" || op === "ord") fecharPop(); else abrirPop(op, $(`[data-fp="${op}"]`));
-    });
-    veu.addEventListener("click", fecharPop);
-    const foraPop = (e) => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("[data-fp]")) fecharPop(); };
-    document.addEventListener("pointerdown", foraPop);
-    $("#fd-filtros").addEventListener("click", (e) => {
-      if (e.target.closest("#fd-limpar")) { Object.assign(f, FILTRO_VAZIO(), { ord: f.ord }); fecharPop(); return aplicar(); }
-      if (e.target.closest("#fd-novos")) { soNovos = !soNovos; P.feedSoNovos = soNovos; fecharPop(); return aplicar(); }
-      const b = e.target.closest("[data-fp]"); if (!b) return;
-      if (popDim === b.dataset.fp) return fecharPop();
-      abrirPop(b.dataset.fp, b);
-    });
+    const aplicar = () => { salvarP(); pilFd.desenhar(); montar(); };
+    const pilFd = pilulas($("#fd-filtros"), [
+      { rot: "Só não lidos", tipo: "toggle", fora: true, get: () => soNovos, set: (v) => { soNovos = v; P.feedSoNovos = v; } },
+      { rot: "Matéria", tipo: "materia", get: () => f.ar.join(","), set: (v) => (f.ar = listaMat(v)), cont: () => contarMat(noFiltro("ar"), (x) => x.ar, (x) => x.sa) },
+      { rot: "Tipo", titulo: "Tipo de novidade", tipo: "multi", get: () => f.tp, set: (v) => (f.tp = v), opcoes: () => { const c = somar("tp", (x) => x.tipo); return [{ v: "", t: "Todos os tipos" }, ...tiposFd.map((k) => ({ v: k, t: FEED_TIPOS[k].longo, curto: FEED_TIPOS[k].rot, n: c[k] || 0 }))]; } },
+      { rot: "Período", tipo: "um", padrao: "0", get: () => String(f.per || 0), set: (v) => (f.per = +v), opcoes: () => PERIODOS.map(([d, t]) => ({ v: String(d), t })) },
+      { rot: "Tese", tipo: "um", get: () => f.tese, set: (v) => (f.tese = v), opcoes: () => [{ v: "", t: "Com ou sem tese" }, { v: "com", t: "Com tese firmada ou de julgamento", curto: "Com tese" }, { v: "sem", t: "Sem tese" }] },
+      { rot: "Órgão", titulo: "Órgão julgador", tipo: "multi", get: () => f.org, set: (v) => (f.org = v), opcoes: () => { const c = somar("org", (x) => x.org), od = Object.values(D.orgaos), p = (o) => (od.includes(o) ? od.indexOf(o) : 999); return [{ v: "", t: "Todos os órgãos" }, ...[...new Set([...Object.keys(c), ...f.org])].sort((a, b) => p(a) - p(b) || a.localeCompare(b, "pt")).map((o) => ({ v: o, t: o, n: c[o] || 0 }))]; } },
+      { rot: "Relator", titulo: "Relator(a)", tipo: "varios", busca: "Buscar ministro(a)", get: () => f.rel, set: (v) => (f.rel = v), opcoes: () => { const c = somar("rel", (x) => x.rel && titulo(x.rel)); return [{ v: "", t: "Todos os relatores" }, ...[...new Set([...Object.keys(c), ...listaV(f.rel)])].sort((a, b) => a.localeCompare(b, "pt")).map((r) => ({ v: r, t: r, n: c[r] || 0 }))]; } },
+      defOrdem(() => f.ord, (v) => (f.ord = v), [{ v: "", t: "Sugerida para você" }, { v: "rec", t: "Mais recentes" }]),
+    ], () => { salvarP(); montar(); });
     // -------------------------------------------------------------- fila
     const fimHTML = () => {
       const top = Object.entries(sessao.areas).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([a, n]) => `${esc(AREAS[a] || a)} ${n}`).join(" · ");
@@ -2923,7 +2785,7 @@
     });
     const tecla = (e) => {
       if (!document.body.classList.contains("modo-feed") || /input|textarea|select/i.test(document.activeElement.tagName) || !$("#gaveta").hidden) return;
-      if (e.key === "Escape") return fecharPop();
+      if (FL.pil || POPF.raiz) return;
       if (["ArrowDown", "j", "PageDown", " "].includes(e.key)) { e.preventDefault(); ir(1); }
       if (["ArrowUp", "k", "PageUp"].includes(e.key)) { e.preventDefault(); ir(-1); }
       if (e.key === "s" && ativoEl?.dataset.k) { const it = vis[+ativoEl.dataset.i]; if (it) { salvarItem(it, $(".btn-salvar", ativoEl)); } }
@@ -2932,11 +2794,11 @@
     document.addEventListener("keydown", tecla);
     D.saiFeed = () => {
       sairCartao();
-      document.removeEventListener("keydown", tecla); document.removeEventListener("pointerdown", foraPop);
+      document.removeEventListener("keydown", tecla);
       obs?.disconnect(); clearTimeout(timer); document.body.classList.remove("modo-feed");
       atualizarContadorFeed();
     };
-    desenharFiltros(); montar();
+    montar();
     setTimeout(() => box.focus({ preventScroll: true }), 60);
   }
 
@@ -3387,7 +3249,7 @@
     hashAnterior = location.hash;
     const ativo = document.activeElement;
     const veioDoMenu = !ativo || ativo === document.body || !!ativo.closest?.(".lateral, .barra-inf, #gaveta, .rodape");
-    fecharGaveta(); fecharPopF();
+    fecharGaveta(); fecharPopF(true);
     if (D.saiFeed) { D.saiFeed(); D.saiFeed = null; }
     const { v, p } = lerHash();
     if (v !== "pesquisa") AC.token++; // interrompe uma busca longa em andamento ao sair da Pesquisa
@@ -4430,47 +4292,47 @@
     if (b.dataset.por) { P.porPag = +b.dataset.por; salvarP(); pg.ir(1); } else pg.ir(+b.dataset.ir);
   });
 
-  // ================================================= filtros em pílulas
-  // Um botão por filtro; as opções abrem num popover (computador) ou numa
-  // folha inferior (celular). Mantém a tela limpa e igual em todas as abas.
-  const POPF = { el: null, veu: null, raiz: null, i: -1 };
+  // ================================================= filtros
+  // Um botão "Filtros" abre um painel lateral (folha inferior no celular), com uma seção por filtro.
+  // "Ordenar" e o seletor de semana ficam à parte, num menu junto do próprio botão.
+  const POPF = { el: null, veu: null, raiz: null, i: -1 }, FL = { el: null, veu: null, pil: null, obs: null };
   function garantirPopF() {
     if (POPF.el) return;
-    POPF.veu = document.createElement("div"); POPF.veu.className = "fd-veu"; POPF.veu.hidden = true;
-    POPF.el = document.createElement("div"); POPF.el.className = "fd-pop"; POPF.el.hidden = true; POPF.el.setAttribute("role", "dialog");
-    document.body.append(POPF.veu, POPF.el);
-    POPF.veu.addEventListener("click", fecharPopF);
-    document.addEventListener("pointerdown", (e) => { if (!POPF.el.hidden && !POPF.el.contains(e.target) && !e.target.closest("[data-pil]")) fecharPopF(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharPopF(); });
+    const cria = (cls, papel) => { const e = document.createElement("div"); e.className = cls; e.hidden = true; if (papel) e.setAttribute("role", papel); document.body.append(e); return e; };
+    POPF.veu = cria("fd-veu"); POPF.el = cria("fd-pop", "dialog"); FL.veu = cria("fd-veu"); FL.el = cria("fl", "dialog");
+    FL.el.setAttribute("aria-modal", "true"); FL.el.setAttribute("aria-label", "Filtros"); FL.el.tabIndex = -1;
+    POPF.veu.addEventListener("click", () => fecharPopF()); FL.veu.addEventListener("click", () => fecharPopF());
+    document.addEventListener("pointerdown", (e) => { if (!POPF.el.hidden && !POPF.el.contains(e.target) && !e.target.closest("[data-pil]")) fecharMenuF(); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") return fecharPopF();
+      if (e.key !== "Tab" || !FL.el.classList.contains("vis")) return;
+      // O foco não sai do painel aberto.
+      const l = $$("button, input, select, summary", FL.el).filter((x) => x.offsetParent), a = document.activeElement;
+      if (!FL.el.contains(a) || a === (e.shiftKey ? l[0] : l[l.length - 1]) || (e.shiftKey && a === FL.el)) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0]?.focus(); }
+    });
   }
   // Enquanto um filtro está aberto, a página não encolhe: assim ela não "sobe" quando a lista fica menor.
   const travarAltura = () => { const h = document.documentElement.scrollHeight; if (!POPF.trava) document.body.style.minHeight = `${h}px`; POPF.trava = true; };
   const soltarAltura = () => { if (POPF.trava) { POPF.trava = false; document.body.style.minHeight = ""; } };
-  function fecharPopF() {
-    soltarAltura();
+  function fecharMenuF() {
     if (!POPF.el || POPF.el.hidden) return;
-    POPF.el.classList.remove("vis"); POPF.veu.classList.remove("vis"); POPF.raiz = null; POPF.i = -1; POPF.aberta = "";
-    const at = document.activeElement;
-    if (POPF.foco?.isConnected && (!at || at === document.body || POPF.el.contains(at))) POPF.foco.focus({ preventScroll: true });
-    POPF.foco = null;
+    POPF.el.classList.remove("vis"); POPF.veu.classList.remove("vis");
+    const b = POPF.raiz?.querySelector(`[data-pil="${POPF.i}"]`); POPF.raiz = null; POPF.i = -1;
+    const at = document.activeElement; if (b && (!at || at === document.body || POPF.el.contains(at))) b.focus({ preventScroll: true });
     setTimeout(() => { if (!POPF.el.classList.contains("vis")) { POPF.el.hidden = true; POPF.veu.hidden = true; } }, 200);
+  }
+  // descartar: ao trocar de tela, o que ainda não foi aplicado é abandonado.
+  function fecharPopF(descartar = false) {
+    soltarAltura(); fecharMenuF();
+    const p = FL.pil; if (!p) return;
+    FL.pil = null; FL.obs?.disconnect(); p.concluir(descartar);
+    FL.el.classList.remove("vis"); FL.veu.classList.remove("vis");
+    p.raiz.querySelector("[data-fl-abrir]")?.focus({ preventScroll: true });
+    setTimeout(() => { if (!FL.el.classList.contains("vis")) { FL.el.hidden = true; FL.veu.hidden = true; } }, 260);
   }
   // Filtros de escolha múltipla guardados como texto: "a|b|c".
   const listaV = (v) => String(v ?? "").split("|").filter(Boolean);
   const temV = (v, x) => !v || listaV(v).includes(String(x ?? ""));
-  // Escolha múltipla com "todas marcadas" por padrão: tocar num item com tudo marcado o deixa de fora;
-  // desmarcar o último volta ao estado "nenhum" (sem filtro, para escolher um a um). estado.nenhum é
-  // só visual. Devolve a nova seleção ([] = todos).
-  function alternarTodos(cur, todos, val, estado) {
-    if (val === "") { const eraTudo = !cur.length && !estado.nenhum; estado.nenhum = eraTudo; return []; }
-    if (estado.nenhum) { estado.nenhum = false; return [val]; }
-    if (!cur.length) return todos.filter((x) => x !== val);
-    const nova = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
-    if (!nova.length) { estado.nenhum = true; return []; }
-    if (todos.length && todos.every((x) => nova.includes(x))) return [];
-    return nova;
-  }
-  const botaoTodos = (tudo, n, total, attr = "data-op-todos") => `<div class="pop-todos"><button type="button" class="btn btn-claro btn-peq" ${attr} aria-pressed="${tudo}">${tudo ? "Desmarcar todos" : "Marcar todos"}</button><span class="nota">${tudo ? "Todos marcados: toque num item para deixá-lo de fora." : n ? `${fmtInt(n)} de ${fmtInt(total)} marcados.` : "Toque nos itens que quer ver."}</span></div>`;
   // Matéria com quase tudo marcado: o que ficou de fora (matérias inteiras ou assuntos de uma matéria).
   function rotExcetoMat(sel, areas) {
     const fora = [];
@@ -4501,149 +4363,199 @@
   }
   function pilulas(raiz, defs, aoMudar) {
     garantirPopF();
-    const vazioDe = (d) => (d.tipo === "multi" ? [] : d.tipo === "toggle" ? false : d.tipo === "varios" ? "" : (d.padrao ?? ""));
-    const ativo = (d) => (d.tipo === "multi" ? d.get().length > 0 : d.tipo === "toggle" ? !!d.get() : String(d.get() ?? "") !== String(d.padrao ?? ""));
-    // Escolha múltipla ("varios", "multi" e "materia"): sem filtro, todas as opções aparecem marcadas,
-    // e tocar numa delas a deixa de fora (as demais continuam marcadas). "Desmarcar todas" limpa a
-    // seleção visualmente (sem filtrar) para escolher uma a uma; "Marcar todas" volta ao início.
     const multi = (d) => d.tipo === "varios" || d.tipo === "multi" || d.tipo === "materia";
+    const fora = (d) => d.cls === "ordem" || d.fora, dentro = defs.filter((d) => !fora(d)), unico = dentro.length < 2;
+    const vazioDe = (d) => d.padrao ?? (d.tipo === "multi" ? [] : d.tipo === "toggle" ? false : "");
+    const ativo = (d) => (d.tipo === "multi" ? d.get().length > 0 : d.tipo === "toggle" ? !!d.get() !== !!d.padrao : String(d.get() ?? "") !== String(d.padrao ?? ""));
+    // Opções calculadas uma vez por desenho (algumas contam o acervo inteiro).
+    const guard = new Map(), ops = (d) => { if (!guard.has(d)) guard.set(d, d.opcoes ? d.opcoes() : []); return guard.get(d); };
     const selDe = (d) => (d.tipo === "multi" ? [...d.get()] : d.tipo === "materia" ? listaMat(d.get()) : listaV(d.get()));
     const porSel = (d, l) => d.set(d.tipo === "multi" ? l : d.tipo === "materia" ? l.join(",") : l.join("|"));
-    const opsReais = (d) => (d.opcoes ? d.opcoes() : []).filter((o) => String(o.v) !== "").map((o) => String(o.v));
+    const areasDe = (d) => { const c = d.cont?.(), s = selDe(d), l = Object.keys(AREAS).filter((a) => !c || c[a] || s.some((x) => x.split("/")[0] === a)); return c ? l.sort((a, b) => (c[b] || 0) - (c[a] || 0)) : l; };
+    const todos = (d) => (d.tipo === "materia" ? areasDe(d) : ops(d).map((o) => String(o.v)).filter(Boolean));
+    // Sem filtro, tudo está marcado. "_nenhum": a pessoa desmarcou tudo para escolher um a um (ainda sem filtrar).
     const tudo = (d) => !selDe(d).length && !d._nenhum;
-    const matAreas = (d) => { const c = d.cont ? d.cont() : null; return Object.keys(AREAS).filter((a) => !c || c[a]); };
-    const rotulo = (d, v) => { const o = (d.opcoes ? d.opcoes() : []).find((x) => String(x.v) === String(v)); return o?.curto || o?.t || v; };
-    const rot = (d) => {
-      if (multi(d) && ativo(d)) {
-        // Quase todas marcadas: mostra o que ficou de fora.
-        const l = selDe(d);
-        const t = d.tipo === "materia" ? rotExcetoMat(l, matAreas(d)) : rotExceto(d.rot, l, opsReais(d), (x) => rotulo(d, x));
-        if (t) return t;
+    const rotulo = (d, v) => { if (d.tipo === "materia") return rotMat(v, true); const o = ops(d).find((x) => String(x.v) === String(v)); return o?.curto || o?.t || v; };
+    const rotUm = (d) => { const o = ops(d).find((x) => String(x.v) === String(d.get() ?? "")); return o ? o.curto || o.t : d.rotValor ? d.rotValor(d.get()) : d.rot; };
+    const rotTodos = (d) => (d.tipo === "materia" ? d.todas || "Todas as matérias" : ops(d).find((o) => String(o.v) === "")?.t || "Todos");
+
+    function etiquetas() {
+      const l = [];
+      for (const d of dentro) {
+        if (!ativo(d)) continue;
+        const i = defs.indexOf(d), um = (t) => l.push({ i, t });
+        if (d.tipo === "toggle") { um(d.rot); continue; }
+        if (d.tipo === "texto") { um(`${d.rot} ${d.get()}`); continue; }
+        if (!multi(d)) { um(rotUm(d)); continue; }
+        const s = selDe(d), mat = d.tipo === "materia";
+        if (!s.length) { um(d.rotTodos || rotTodos(d)); continue; }
+        const t = mat ? rotExcetoMat(s, areasDe(d)) || rotGrupoMat(s) : rotExceto(d.rot, s, todos(d), (x) => rotulo(d, x));
+        if (t || s.length > 3) { um(t || `${d.rot} · ${s.length}`); continue; }
+        for (const v of s) l.push({ i, v, t: rotulo(d, v), h: mat ? AREA_COR[v.split("/")[0]] ?? 222 : null });
       }
-      if (d.tipo === "toggle" || !ativo(d)) return d.rotAtual ? d.rotAtual() : d.rot;
-      if (d.tipo === "multi") { const v = d.get(); const o = d.opcoes().find((x) => x.v === v[0]); return v.length === 1 ? (o?.t || d.rot) : `${d.rot} · ${v.length}`; }
-      if (d.tipo === "texto") return `${d.rot}: ${d.get()}`;
-      if (d.tipo === "varios") { const l = listaV(d.get()); if (!l.length) return d.rotTodos || d.rot; const o = d.opcoes().find((x) => String(x.v) === l[0]); return l.length === 1 ? (o?.curto || o?.t || l[0]) : `${d.rot} · ${l.length}`; }
-      if (d.tipo === "materia") { const l = listaMat(d.get()); return l.length > 1 ? rotGrupoMat(l) || `Matéria · ${l.length}` : rotMat(d.get()); }
-      const o = d.opcoes().find((x) => String(x.v) === String(d.get())); return o ? (o.curto || o.t) : d.rotValor ? d.rotValor(d.get()) : d.rot;
-    };
+      return l;
+    }
     function desenhar() {
-      const n = defs.filter((d) => ativo(d) && !d.semLimpar).length;
-      raiz.innerHTML = defs.map((d, i) => `<button type="button" class="fpill${d.tipo === "toggle" ? " toggle" : ""}${d.cls ? " " + d.cls : ""}" data-pil="${i}" aria-pressed="${ativo(d)}"${d.tipo !== "toggle" ? ' aria-haspopup="dialog"' : ""}${d.dica ? ` title="${esc(d.dica)}"` : ""}>${d.ico ? ico(d.ico) : ""}${esc(rot(d))}${d.tipo !== "toggle" ? ico("seta") : ""}</button>`).join("")
-        + (n ? `<button type="button" class="fpill limpar" data-pil-limpar>${ico("x")} Limpar</button>` : "");
+      guard.clear();
+      const foco = raiz.contains(document.activeElement);
+      const pil = (d) => `<button type="button" class="fpill${d.tipo === "toggle" ? " toggle" : ""}${d.cls ? " " + d.cls : ""}" data-pil="${defs.indexOf(d)}" aria-pressed="${d.tipo === "toggle" ? !!d.get() : ativo(d)}"${d.tipo !== "toggle" ? ' aria-haspopup="dialog"' : ""}${d.dica ? ` title="${esc(d.dica)}"` : ""}${d.cls === "ordem" ? ` aria-label="Ordenar por: ${esc((ativo(d) || !d.rotAtual ? rotUm(d) : d.rotAtual()).replace("Ordenar: ", ""))}"` : ""}>${d.ico ? ico(d.ico) : ""}<span>${esc((d.tipo === "toggle" ? d.rot : ativo(d) || !d.rotAtual ? rotUm(d) : d.rotAtual()).replace(/^Ordenar: (.)/, (_, c) => c.toUpperCase()))}</span>${d.tipo !== "toggle" ? ico("seta") : ""}</button>`;
+      const et = unico ? [] : etiquetas(), n = dentro.filter(ativo).length;
+      raiz.classList.toggle("fl-barra", !unico);
+      raiz.innerHTML = (unico ? "" : `<button type="button" class="fl-btn" data-fl-abrir aria-haspopup="dialog">${ico("filtros")}Filtros${n ? `<b>${n}</b>` : ""}</button>`)
+        + defs.filter((d) => unico || fora(d)).map(pil).join("")
+        + (et.length ? `<div class="fl-tags">${et.map((x) => `<button type="button" class="fl-tag${x.h != null ? " area" : ""}"${x.h != null ? ` style="--h:${x.h}"` : ""} data-fl-tag="${x.i}"${x.v != null ? ` data-v="${esc(x.v)}"` : ""} aria-label="Remover o filtro ${esc(x.t)}">${esc(x.t)}${ico("x")}</button>`).join("")}<button type="button" class="fl-limpar" data-fl-limpar>Limpar</button></div>` : "");
+      if (foco) raiz.querySelector("[data-fl-abrir]")?.focus({ preventScroll: true });
     }
-    function conteudo(d) {
-      const ops = (d.opcoes ? d.opcoes() : []).filter((o) => !(multi(d) && d.tipo !== "materia" && String(o.v) === "" && opsReais(d).length > 1));
-      const v = d.get();
-      const chip = (o) => {
-        const m = multi(d) ? (tudo(d) || selDe(d).includes(String(o.v))) : String(v ?? "") === String(o.v);
-        return `<button type="button" class="chip${o.h != null ? " area" : ""}" data-op="${esc(String(o.v))}" aria-pressed="${m}"${o.h != null ? ` style="--h:${o.h}"` : ""}>${o.h != null ? "<i></i>" : o.ponto ? `<span class="ponto ${o.ponto}"></span>` : ""}${esc(o.t)}${o.n != null ? ` <span class="n">${fmtInt(o.n)}</span>` : ""}</button>`;
+
+    // ---------------------------------------------------------------- painel
+    let sec = null, espera = 0;
+    const aberto = () => FL.pil === api;
+    const foto = () => JSON.stringify(defs.map((d) => d.get()));
+    const aplicarJa = () => { clearTimeout(espera); espera = 0; if (!raiz.isConnected) return; aoMudar(); if (aberto()) pintar(); };
+    // Marcações seguidas são aplicadas juntas, logo depois da última.
+    function agir(f, ja) {
+      const antes = foto(); f(); desenhar();
+      const mudou = foto() !== antes;
+      if (mudou) { if (aberto()) travarAltura(); clearTimeout(espera); if (ja) return aplicarJa(); espera = setTimeout(aplicarJa, 260); }
+      if (aberto()) pintar();
+    }
+    function alternar(d, v) {
+      if (v === "") { const era = tudo(d); d._nenhum = era; porSel(d, []); return; }
+      const tds = todos(d), base = tudo(d) ? (d._q ? [] : tds) : selDe(d);
+      const l = d.tipo === "materia" ? alternarMat(base, v) : base.includes(v) ? base.filter((x) => x !== v) : [...base, v];
+      d._nenhum = !l.length; porSel(d, tds.length && tds.every((x) => l.includes(x)) ? [] : l);
+    }
+    const limpar = () => dentro.forEach((d) => { d.set(vazioDe(d)); d._nenhum = false; d._q = ""; });
+
+    const caixa = (v, t, n, on, { parc, h, cls = "", mais = "", so = true } = {}) => `<div class="fl-it ${cls}"${h != null ? ` style="--h:${h}"` : ""}><label><input type="checkbox" data-op="${esc(v)}" data-k="c:${esc(v)}"${on ? " checked" : ""}${parc ? " data-parc" : ""}>${h != null ? "<i></i>" : ""}<span>${esc(t)}</span></label>${so ? `<button type="button" class="fl-so" data-so="${esc(v)}" aria-label="Marcar somente ${esc(t)}">somente</button>` : ""}${n != null ? `<span class="n">${fmtInt(n)}</span>` : ""}${mais}</div>`;
+    function corpoMat(d, q) {
+      const c = d.cont?.(), s = selDe(d), td = tudo(d) && !q, n = (v) => (c ? c[v] || 0 : null), tem = (v) => td || s.includes(v) || s.includes(v.split("/")[0]);
+      return areasDe(d).map((a) => {
+        const subs = Object.entries(SUBAREAS[a] || {}).filter(([k]) => !c || c[`${a}/${k}`] || s.includes(`${a}/${k}`)), ab = d._ab === a;
+        const seta = subs.length ? `<button type="button" class="fl-abre" data-mt="${a}" data-k="m:${a}" aria-expanded="${ab}" aria-label="Assuntos de ${esc(AREAS[a])}">${ico("seta")}</button>` : `<span class="fl-abre"></span>`;
+        const linha = caixa(a, AREAS[a], n(a), tem(a), { h: AREA_COR[a] ?? 222, parc: !tem(a) && s.some((x) => x.startsWith(a + "/")), mais: seta });
+        if (!ab) return linha;
+        const grupos = new Map(); for (const [k, t] of subs) { const g = SUBGRUPO[a]?.[k] || ""; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push([`${a}/${k}`, t]); }
+        return `${linha}<div class="fl-subs">${[...grupos].map(([g, its]) => { const m = its.filter(([v]) => tem(v)).length; return `${g && grupos.size > 1 && its.length > 1 ? caixa(`g|${a}|${g}`, g, null, m === its.length, { parc: m > 0 && m < its.length, cls: "grupo", so: false }) : ""}${its.map(([v, t]) => caixa(v, t, n(v), tem(v))).join("")}`; }).join("")}</div>`;
+      }).join("");
+    }
+    function corpo(d) {
+      const v = String(d.get() ?? ""), i = defs.indexOf(d);
+      const nota = d.nota ? `<details class="fl-nota"${d._nota ? " open" : ""}><summary data-k="n:${i}">Entenda este filtro</summary><p>${d.nota}</p></details>` : "";
+      if (d.tipo === "texto") return `<form><input type="search" class="fl-busca" data-tx data-k="tx" value="${esc(v)}" placeholder="${esc(d.ph || "")}" aria-label="${esc(d.rot)}" autocomplete="off"></form>${nota}`;
+      if (multi(d)) {
+        const q = norm(d._q || "").trim(), s = selDe(d), td = tudo(d), l = ops(d).filter((o) => String(o.v) !== "" && (!q || norm(o.t).includes(q)));
+        const busca = d.busca && ops(d).length > 9 ? `<input type="search" class="fl-busca" data-fl-q data-k="q" value="${esc(d._q || "")}" placeholder="${esc(d.busca === true ? "Buscar na lista" : d.busca)}" aria-label="${esc(d.busca === true ? "Buscar na lista" : d.busca)}" autocomplete="off">` : "";
+        // "Todos": marca ou desmarca a lista inteira. Some enquanto se busca um nome.
+        const topo = q ? "" : caixa("", rotTodos(d), null, td, { parc: !td && s.length > 0, cls: "todos", so: false });
+        const linha = (o) => caixa(String(o.v), o.t, o.n, (td && !q) || s.includes(String(o.v)));
+        const lista = d.tipo === "materia" ? corpoMat(d, q) : d.grupos ? d.grupos.map(([g, r]) => { const os = l.filter((o) => (o.g || "") === g); return os.length ? `${r ? `<p class="fl-rot">${esc(r)}</p>` : ""}${os.map(linha).join("")}` : ""; }).join("") : l.map(linha).join("");
+        return `${busca}${topo}${lista || `<p class="fl-vazio">Nada com esse nome.</p>`}${nota}`;
+      }
+      const radio = (o) => `<div class="fl-it"><label><input type="radio" name="fl-${i}" data-um="${esc(String(o.v))}" data-k="r:${esc(String(o.v))}"${v === String(o.v) ? " checked" : ""}><span>${esc(o.t)}</span></label>${o.n != null ? `<span class="n">${fmtInt(o.n)}</span>` : ""}</div>`;
+      const outros = (d.grupos || []).filter(([g]) => g).map(([g, r]) => { const os = ops(d).filter((o) => o.g === g); return os.length ? `<label class="fl-sel"><span>${esc(r)}</span><select data-sel data-k="l:${g}"><option value="">Escolher</option>${os.map((o) => `<option value="${esc(String(o.v))}"${v === String(o.v) ? " selected" : ""}>${esc(o.t)}</option>`).join("")}</select></label>` : ""; }).join("");
+      return `${ops(d).filter((o) => !o.g).map(radio).join("")}${outros}${datas(d)}${nota}`;
+    }
+    function datas(d) {
+      const v = String(d.get() || ""), [, de = "", ate = ""] = v.startsWith("d:") ? v.split(":") : [], lim = `min="${d.min || ""}" max="${d.max || ""}"`;
+      if (d.datas === "uma") return `<form class="fl-datas" data-datas><label>${esc(d.rotData || "Escolher uma data")}<input type="date" name="a" data-k="da" value="${/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ""}" ${lim} required></label><button class="btn btn-claro btn-peq" type="submit">Ir</button></form>`;
+      if (d.datas !== "intervalo") return "";
+      return `<form class="fl-datas" data-datas><label>De<input type="date" name="de" value="${de}" ${lim}></label><label>Até<input type="date" name="ate" value="${ate}" ${lim}></label>${d.edicao ? `<label>Ou a edição nº<input type="number" name="ed" inputmode="numeric" min="${d.edicao.min}" max="${d.edicao.max}" placeholder="${d.edicao.max}" value="${v.startsWith("e:") ? v.slice(2) : ""}"></label>` : ""}<button class="btn btn-claro btn-peq" type="submit">Aplicar datas</button></form>`;
+    }
+    function lerDatas(d, fm) {
+      if (d.datas === "uma") return fm.a.value ? d.set(fm.a.value) : null;
+      if (fm.ed?.value && fm.ed.value !== fm.ed.defaultValue) return d.set(`e:${+fm.ed.value}`);
+      const de = fm.de.value || d.min || "", ate = fm.ate.value || d.max || ""; if (!fm.de.value && !fm.ate.value) return null;
+      return d.set(de <= ate || !ate ? `d:${de}:${ate}` : `d:${ate}:${de}`);
+    }
+    function resumo(d) {
+      if (d.tipo === "texto") return d.get() || "Todos";
+      if (!multi(d)) return (ativo(d) || !d.rotAtual ? rotUm(d) : d.rotAtual()).replace(`${d.rot}: `, "").replace(/^./, (x) => x.toUpperCase());
+      if (tudo(d)) return /^Toda/.test(rotTodos(d)) || /^Qualquer (?:origem|Turma)/.test(rotTodos(d)) ? "Todas" : "Todos";
+      const s = selDe(d); if (s.length > 2) { const x = d.tipo === "materia" ? rotExcetoMat(s, areasDe(d)) : rotExceto(d.rot, s, todos(d), (v) => rotulo(d, v)); if (/: exceto/.test(x)) return x.replace(/^.*?: e/, "E"); } return !s.length ? "Escolha uma opção" : s.length > 2 ? (d.tipo === "materia" ? `${s.length} escolhas` : `${s.length} de ${todos(d).length}`) : s.map((x) => rotulo(d, x)).join(", ");
+    }
+    function pintar(nova) {
+      guard.clear();
+      const cx = $(".fl-corpo", FL.el), at = document.activeElement, k = FL.el.contains(at) ? at.dataset.k : "", pos = at?.type === "search" ? at.selectionStart : null;
+      const fechadas = dentro.filter((d) => d.tipo !== "toggle"), chaves = dentro.filter((d) => d.tipo === "toggle");
+      cx.innerHTML = fechadas.map((d) => { const i = defs.indexOf(d), on = sec === i; return `<section class="fl-sec" data-i="${i}"><h3><button type="button" data-sec data-k="s:${i}" aria-expanded="${on}"><span>${esc(d.titulo || d.rot)}</span><em${ativo(d) ? ' class="on"' : ""}>${esc(resumo(d))}</em>${ico("seta")}</button></h3>${on ? `<div class="fl-dentro${nova ? " nova" : ""}">${corpo(d)}</div>` : ""}</section>`; }).join("")
+        + chaves.map((d) => { const i = defs.indexOf(d); return `<section class="fl-sec" data-i="${i}"><label class="fl-chave"${d.dica ? ` title="${esc(d.dica)}"` : ""}><span>${esc(d.rot)}</span><input type="checkbox" role="switch" data-chave data-k="t:${i}"${d.get() ? " checked" : ""}></label></section>`; }).join("");
+      $$("[data-parc]", cx).forEach((x) => { x.indeterminate = true; });
+      if (k) { const el = $$("[data-k]", cx).find((x) => x.dataset.k === k); if (el) { el.focus({ preventScroll: true }); if (pos != null) try { el.setSelectionRange(pos, pos); } catch { /* tipo sem cursor */ } } else FL.el.focus({ preventScroll: true }); }
+      $("[data-fl-limpar]", FL.el).disabled = !dentro.some(ativo);
+      contar();
+    }
+    // "Ver 128 resultados": lê o total que a própria tela informa.
+    const info = () => document.getElementById(raiz.id.replace(/-pil$/, "-info"));
+    function contar() {
+      const t = [...(info()?.querySelectorAll("b") || [])].map((x) => x.textContent.trim()).find((x) => /^[\d.]+$/.test(x)) || "", b = $(".fl-ver", FL.el);
+      b.textContent = espera || !t ? "Ver resultados" : t === "0" ? "Nenhum resultado" : `Ver ${t} ${t === "1" ? "resultado" : "resultados"}`;
+    }
+    function abrirPainel() {
+      fecharPopF(); FL.pil = api;
+      dentro.forEach((d) => { d._nenhum = false; d._q = ""; });
+      if (sec === null) { const d = dentro.find((x) => ativo(x) && x.tipo !== "toggle") || dentro.find((x) => x.tipo === "materia") || dentro.find((x) => x.tipo !== "toggle"); sec = defs.indexOf(d); }
+      FL.el.innerHTML = `<header><h2>Filtros</h2><button type="button" class="btn-ico" data-fechar-pop aria-label="Fechar">${ico("x")}</button></header><div class="fl-corpo"></div><footer><button type="button" class="fl-limpar" data-fl-limpar>Limpar</button><button type="button" class="btn btn-pri fl-ver" data-fechar-pop>Ver resultados</button></footer>`;
+      pintar();
+      FL.el.hidden = false; FL.veu.hidden = false; void FL.el.offsetWidth;
+      FL.el.classList.add("vis"); FL.veu.classList.add("vis"); FL.el.focus({ preventScroll: true });
+      FL.obs?.disconnect(); if (info()) { FL.obs = new MutationObserver(contar); FL.obs.observe(info(), { childList: true, subtree: true, characterData: true }); }
+      const de = (t) => defs[+t.closest("[data-i]")?.dataset.i];
+      FL.el.onclick = (e) => {
+        const el = (s) => e.target.closest(s); let b;
+        if (el("[data-fechar-pop]")) return fecharPopF();
+        if (el("[data-fl-limpar]")) return agir(limpar, true);
+        if ((b = el("[data-sec]"))) { const i = +b.closest("[data-i]").dataset.i; if (defs[sec]) defs[sec]._q = ""; sec = sec === i ? -1 : i; pintar(true); const s = $(`.fl-sec[data-i="${i}"]`, FL.el), c = $(".fl-corpo", FL.el); if (sec === i && s.offsetTop < c.scrollTop) c.scrollTop = s.offsetTop; return; }
+        if ((b = el("[data-mt]"))) { const d = de(b); d._ab = d._ab === b.dataset.mt ? "" : b.dataset.mt; return pintar(); }
+        if ((b = el("[data-so]"))) { const d = de(b); return agir(() => { d._nenhum = false; porSel(d, [b.dataset.so]); }); }
+        if ((b = el(".fl-nota summary"))) de(b)._nota = !b.parentElement.open;
       };
-      const corpo = d.tipo === "materia"
-        ? htmlMaterias({ cont: d.cont ? d.cont() : null, sel: (x) => tudo(d) || listaMat(v).includes(x), selReal: (x) => listaMat(v).includes(x), aberta: POPF.aberta, todas: d.todas || "Todas as matérias", todasOn: tudo(d) })
-        : d.tipo === "texto"
-        ? `<form class="adicionar" data-pil-form><input type="search" value="${esc(v || "")}" placeholder="${esc(d.ph || "")}"${d.lista ? ` list="${d.lista}"` : ""} autocomplete="off"><button class="btn btn-pri" type="submit">Aplicar</button></form>${ops.length ? `<div class="chips" style="margin-top:12px">${ops.slice(0, 24).map(chip).join("")}</div>` : ""}`
-        : d.grupos
-        ? d.grupos.map(([g, rotG]) => { const os = ops.filter((o) => (o.g || "") === g); return os.length ? `${rotG ? `<p class="pop-grupo">${esc(rotG)}</p>` : ""}<div class="chips${d.vertical ? " vertical" : ""}">${os.map(chip).join("")}</div>` : ""; }).join("")
-        : `<div class="chips${d.vertical ? " vertical" : ""}">${ops.map(chip).join("")}</div>`;
-      // Botão único de marcar/desmarcar todas, no lugar da antiga opção "Todos".
-      const todosBtn = multi(d) && d.tipo !== "materia" && opsReais(d).length > 1
-        ? botaoTodos(tudo(d), selDe(d).length, opsReais(d).length) : "";
-      // Campo de data: um dia (ir para a semana) ou um intervalo (de/até).
-      const vd = String(v || "");
-      const datas = d.datas === "uma"
-        ? `<form class="pop-datas" data-pil-datas><label>${esc(d.rotData || "Escolher uma data")}<input type="date" name="a" value="${/^\d{4}-\d{2}-\d{2}$/.test(vd) ? vd : ""}" min="${d.min || ""}" max="${d.max || ""}" required></label><button class="btn btn-pri btn-peq" type="submit">Ir</button></form>`
-        : d.datas === "intervalo"
-        ? `<form class="pop-datas" data-pil-datas><label>De<input type="date" name="de" value="${vd.startsWith("d:") ? vd.split(":")[1] : ""}" min="${d.min || ""}" max="${d.max || ""}"></label><label>Até<input type="date" name="ate" value="${vd.startsWith("d:") ? vd.split(":")[2] : ""}" min="${d.min || ""}" max="${d.max || ""}"></label>${d.edicao ? `<label class="curto">ou edição nº<input type="number" name="ed" inputmode="numeric" min="${d.edicao.min}" max="${d.edicao.max}" placeholder="${d.edicao.max}" value="${vd.startsWith("e:") ? vd.slice(2) : ""}"></label>` : ""}<button class="btn btn-pri btn-peq" type="submit">Aplicar</button></form>` : "";
-      const busca = d.busca ? `<input type="search" class="pop-busca" data-pop-busca placeholder="${esc(d.busca === true ? "Filtrar a lista" : d.busca)}" autocomplete="off">` : "";
-      const rodape = d.tipo === "varios" ? `<div class="pop-rodape"><p class="nota">Dá para marcar mais de uma opção.</p><button type="button" class="btn btn-pri btn-peq" data-fechar-pop>Concluir</button></div>` : "";
-      return `<div class="fd-pop-cab"><span class="alca"></span><button type="button" class="btn-ico" data-fechar-pop aria-label="Fechar">${ico("x")}</button></div><h3>${esc(d.titulo || d.rot)}</h3>${busca}${todosBtn}${datas}${datas && ops.length ? `<p class="pop-grupo">${esc(d.rotAtalhos || "Atalhos")}</p>` : ""}${corpo}${d.nota ? `<p class="nota">${d.nota}</p>` : ""}${d.tipo === "materia" ? `<div class="pop-rodape"><p class="nota">Marque quantas matérias e assuntos quiser; a lista reúne todos os marcados.</p><button type="button" class="btn btn-pri btn-peq" data-fechar-pop>Concluir</button></div>` : ""}${rodape}`;
-    }
-    // Redesenha o painel aberto sem fechá-lo nem mudá-lo de lugar, mantendo a rolagem e o texto da busca.
-    function redesenharPop(d) {
-      const rol = [POPF.el, ...$$(".mt2-areas, .mt2-subs", POPF.el)].map((el) => el.scrollTop);
-      const q = $("[data-pop-busca]", POPF.el)?.value || "";
-      POPF.el.innerHTML = conteudo(d);
-      [POPF.el, ...$$(".mt2-areas, .mt2-subs", POPF.el)].forEach((el, k) => { if (rol[k] != null) el.scrollTop = rol[k]; });
-      const bi = $("[data-pop-busca]", POPF.el); if (bi && q) { bi.value = q; filtrarPop(q); }
-    }
-    function filtrarPop(q) {
-      const n = norm(q.trim());
-      $$("[data-op]", POPF.el).forEach((c) => { c.hidden = !!n && c.dataset.op !== "" && !norm(c.textContent).includes(n); });
-    }
-    function abrir(i, botao) {
-      const d = defs[i]; d._nenhum = false;
-      if (POPF.raiz !== raiz || POPF.i !== i) POPF.aberta = d.tipo === "materia" ? (listaMat(d.get())[0] || "").split("/")[0] : "";
-      POPF.raiz = raiz; POPF.i = i;
-      POPF.el.innerHTML = conteudo(d);
-      const folha = matchMedia("(max-width: 860px)").matches;
-      POPF.el.classList.toggle("folha", folha);
-      POPF.el.classList.toggle("largo", d.tipo === "materia");
-      if (!folha && botao) { const r = botao.getBoundingClientRect(), w = d.tipo === "materia" ? 676 : 416, x = Math.max(12, Math.min(r.left, innerWidth - w)); POPF.el.style.left = `${x}px`; POPF.el.style.transformOrigin = `${Math.round(r.left + r.width / 2 - x)}px top`; POPF.el.style.top = `${r.bottom + 8}px`; }
-      else { POPF.el.style.left = ""; POPF.el.style.top = ""; POPF.el.style.transformOrigin = ""; }
-      if (botao && POPF.el.hidden) POPF.foco = botao; // o foco volta ao botão do filtro quando o painel fecha
-      POPF.el.setAttribute("aria-label", d.titulo || d.rot || "Filtro");
-      POPF.el.hidden = false; POPF.veu.hidden = !folha;
-      requestAnimationFrame(() => { POPF.el.classList.add("vis"); POPF.veu.classList.add("vis"); });
-      POPF.el.onclick = (e) => {
-        if (e.target.closest("[data-fechar-pop]")) return fecharPopF();
-        const ab = e.target.closest("[data-mt-abrir]");
-        if (ab) { POPF.aberta = ab.dataset.mtAbrir; const top = $(".mt2-areas", POPF.el)?.scrollTop || 0; POPF.el.innerHTML = conteudo(d); const ar = $(".mt2-areas", POPF.el); if (ar) ar.scrollTop = top; const sb = $(".mt2-subs", POPF.el); if (sb) sb.scrollTop = 0; return; }
-        const bt = e.target.closest("[data-op-todos]");
-        const b = bt || e.target.closest("[data-op]"); if (!b) return;
-        const o = bt ? null : (d.opcoes?.() || []).find((x) => String(x.v) === b.dataset.op); const val = bt ? "" : o ? o.v : b.dataset.op;
-        const antes = JSON.stringify(d.get());
-        if (multi(d)) {
-          const sv = String(val);
-          if (sv === "") { const eraTudo = tudo(d); porSel(d, []); d._nenhum = eraTudo; }
-          else if (d._nenhum && !sv.startsWith("g|")) { d._nenhum = false; porSel(d, [sv]); }
-          else if (d._nenhum) { d._nenhum = false; porSel(d, subsDoGrupo(...sv.split("|").slice(1))); }
-          else if (d.tipo === "materia" && sv.startsWith("g|")) {
-            const est = { tudo: tudo(d), nenhum: false, areas: matAreas(d) };
-            porSel(d, alternarGrupoMat(selDe(d), sv, est)); if (est.nenhum) d._nenhum = true;
-          }
-          else if (tudo(d)) {
-            // Todas marcadas: tocar numa a deixa de fora. Na matéria, um assunto sai e ficam os demais assuntos dela.
-            if (d.tipo === "materia") { const areas = matAreas(d), c = d.cont ? d.cont() : null; const [a, sub] = sv.split("/"); const l = areas.filter((x) => x !== a); if (sub) l.push(...Object.keys(SUBAREAS[a] || {}).filter((k) => k !== sub && (!c || c[`${a}/${k}`])).map((k) => `${a}/${k}`)); porSel(d, l); }
-            else porSel(d, opsReais(d).filter((x) => x !== sv));
-          } else {
-            const cur = selDe(d), nova = cur.includes(sv) ? cur.filter((x) => x !== sv) : [...cur, sv];
-            const todos = d.tipo === "materia" ? matAreas(d) : opsReais(d);
-            if (!nova.length) { d._nenhum = true; porSel(d, []); }
-            else if (d.tipo !== "materia" && todos.every((x) => nova.includes(x))) porSel(d, []);
-            else porSel(d, nova);
-          }
-        }
-        else d.set(String(d.get() ?? "") === String(val) && !d.obrigatorio ? vazioDe(d) : val);
-        const multiplo = multi(d);
-        if (multiplo) travarAltura();
-        desenhar(); if (!multiplo || JSON.stringify(d.get()) !== antes) aoMudar();
-        // Filtros de escolha múltipla: o painel fica aberto, no mesmo lugar, para marcar outras opções.
-        if (multiplo) redesenharPop(d); else fecharPopF();
+      FL.el.onchange = (e) => {
+        const t = e.target, d = de(t); if (!d) return;
+        const val = (x) => ops(d).find((o) => String(o.v) === x)?.v ?? x;
+        if (t.dataset.op != null) agir(() => alternar(d, t.dataset.op));
+        else if (t.dataset.um != null) agir(() => d.set(val(t.dataset.um)));
+        else if (t.dataset.sel != null) agir(() => d.set(t.value ? val(t.value) : vazioDe(d)));
+        else if (t.dataset.chave != null) agir(() => d.set(t.checked));
+        else if (t.dataset.tx != null) agir(() => d.set(t.value.trim()));
       };
-      POPF.el.oninput = (e) => { if (e.target.matches?.("[data-pop-busca]")) filtrarPop(e.target.value); };
-      if (!folha) $("[data-pop-busca]", POPF.el)?.focus();
-      const fd = $("[data-pil-datas]", POPF.el);
-      if (fd) fd.onsubmit = (e) => {
-        e.preventDefault();
-        if (d.datas === "uma") { if (!fd.a.value) return; d.set(fd.a.value); }
-        else if (fd.ed && fd.ed.value) { d.set(`e:${+fd.ed.value}`); }
-        else { const de = fd.de.value || d.min || "", ate = fd.ate.value || d.max || ""; if (!de && !ate) return; d.set(`d:${de <= ate || !ate ? de : ate}:${de <= ate || !ate ? ate : de}`); }
-        desenhar(); aoMudar(); fecharPopF();
-      };
-      const fm = $("[data-pil-form]", POPF.el);
-      if (fm) { const inp = $("input", fm); if (!folha) inp.focus(); fm.onsubmit = (e) => { e.preventDefault(); d.set(inp.value.trim()); desenhar(); aoMudar(); fecharPopF(); }; }
+      FL.el.oninput = (e) => { if (e.target.dataset.flQ != null) { de(e.target)._q = e.target.value; pintar(); } };
+      FL.el.onsubmit = (e) => { e.preventDefault(); const d = de(e.target); if (e.target.dataset.datas != null) agir(() => lerDatas(d, e.target)); else { const x = $("[data-tx]", e.target); agir(() => d.set(x.value.trim())); } };
+    }
+
+    // ------------------------------------------------------ menu (ordenar, escolher semana)
+    function abrirMenu(i, botao) {
+      const d = defs[i], v = String(d.get() ?? ""), folha = matchMedia("(max-width: 860px)").matches, el = POPF.el;
+      fecharPopF(); POPF.raiz = raiz; POPF.i = i; guard.clear();
+      el.innerHTML = `${folha ? `<div class="fd-pop-cab"><span class="alca"></span></div>` : ""}${datas(d)}<div role="menu" aria-label="${esc(d.titulo || d.rot)}">${ops(d).map((o) => `<button type="button" role="menuitemradio" class="fl-op" data-um="${esc(String(o.v))}" aria-checked="${v === String(o.v)}"><span>${esc(o.t)}</span>${o.n != null ? `<span class="n">${fmtInt(o.n)}</span>` : ""}</button>`).join("")}</div>`;
+      el.setAttribute("aria-label", d.titulo || d.rot); el.classList.toggle("folha", folha); el.classList.add("menu");
+      if (!folha) { const r = botao.getBoundingClientRect(), x = Math.max(12, Math.min(r.left, innerWidth - 332)); el.style.left = `${x}px`; el.style.top = `${r.bottom + 6}px`; el.style.transformOrigin = `${Math.round(r.left + r.width / 2 - x)}px top`; }
+      else { el.style.left = ""; el.style.top = ""; el.style.transformOrigin = ""; }
+      el.hidden = false; POPF.veu.hidden = !folha; void el.offsetWidth; el.classList.add("vis"); POPF.veu.classList.add("vis");
+      const usar = (f) => { const antes = foto(); f(); const mudou = foto() !== antes; fecharMenuF(); if (raiz.isConnected) desenhar(); if (mudou) aoMudar(); };
+      el.onclick = (e) => { const b = e.target.closest("[data-um]"); if (b) usar(() => d.set(ops(d).find((o) => String(o.v) === b.dataset.um)?.v ?? b.dataset.um)); };
+      el.onsubmit = (e) => { e.preventDefault(); usar(() => lerDatas(d, e.target)); };
+      el.onkeydown = (e) => { if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return; e.preventDefault(); const l = $$(".fl-op", el), k = l.indexOf(document.activeElement); l[(k + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length]?.focus(); };
+      if (!folha) $('.fl-op[aria-checked="true"]', el)?.focus({ preventScroll: true });
     }
     raiz.addEventListener("click", (e) => {
-      if (e.target.closest("[data-pil-limpar]")) { defs.forEach((d) => { if (!d.semLimpar) { d.set(vazioDe(d)); d._nenhum = false; } }); fecharPopF(); desenhar(); return aoMudar(); }
-      const b = e.target.closest("[data-pil]"); if (!b) return;
+      const el = (s) => e.target.closest(s); let b;
+      if (el("[data-fl-abrir]")) return abrirPainel();
+      if (el("[data-fl-limpar]")) return agir(limpar, true);
+      if ((b = el("[data-fl-tag]"))) { const d = defs[+b.dataset.flTag]; return agir(() => { d._nenhum = false; if (b.dataset.v != null) { const l = selDe(d).filter((x) => x !== b.dataset.v); if (l.length) return porSel(d, l); } d.set(vazioDe(d)); }, true); }
+      if (!(b = el("[data-pil]"))) return;
       const i = +b.dataset.pil, d = defs[i];
-      if (d.tipo === "toggle") { d.set(!d.get()); fecharPopF(); desenhar(); return aoMudar(); }
-      if (POPF.raiz === raiz && POPF.i === i && !POPF.el.hidden) return fecharPopF();
-      abrir(i, b);
+      if (d.tipo === "toggle") return agir(() => d.set(!d.get()), true);
+      if (POPF.raiz === raiz && POPF.i === i) return fecharMenuF();
+      abrirMenu(i, b);
     });
+    const api = {
+      raiz,
+      desenhar() { desenhar(); if (aberto() && !FL.el.hidden) pintar(); },
+      concluir(descartar) { const pend = espera; clearTimeout(espera); espera = 0; dentro.forEach((d) => { d._nenhum = false; d._q = ""; }); if (pend && !descartar && raiz.isConnected) aoMudar(); },
+    };
     desenhar();
-    return { desenhar };
+    return api;
   }
   // "Ordenar por": mesma aparência em todas as listas; a primeira opção é o padrão.
   function defOrdem(get, set, opcoes, nota) {
@@ -4932,6 +4844,8 @@
       });
       if (tk === tkD && $("#ds-info")) aplicar();
     }
+    // Links antigos: "sup" (Corte Especial e Seções) e "turmas".
+    if (f.o === "sup" || f.o === "turmas") f.o = Object.keys(D.orgaos).filter((k) => k.endsWith("turma") === (f.o === "turmas")).join("|");
     const aplicar = () => {
       f.q = $("#ds-q").value;
       gravarHash("destaques", { aba: "auto", ...f, m: f.m === "u3" ? "" : f.m, s: f.s === "rel" ? "" : f.s });
@@ -4939,7 +4853,7 @@
       const [deD, ateD] = faixa(f.m);
       const nq = /^[\d.\-\/\s]+$/.test(f.q.trim()) && digitos(f.q).length >= 5 ? digitos(f.q) : "";
       const c = Busca.compilar(nq ? "" : f.q); termos = c.termos;
-      const base = ds.filter((r) => (nq ? (digitos(r.n) === nq || r.reg === nq) : true) && (nq || (r.dj >= deD && r.dj <= ateD)) && (!f.o || (f.o === "sup" ? !r.o.endsWith("turma") : r.o.endsWith("turma"))) && (!f.n || r.s >= 10)
+      const base = ds.filter((r) => (nq ? (digitos(r.n) === nq || r.reg === nq) : true) && (nq || (r.dj >= deD && r.dj <= ateD)) && temV(f.o, r.o) && (!f.n || r.s >= 10)
         && (!f.t || r.tese || r.tj) && (c.vazio || c.testa(r._n || (r._n = norm([r.em, r.tese, r.tj, r.tema, r.notas].join("\n"))))));
       contA = contarMat(base, (r) => r.ar, (r) => r.sa);
       const ord = { rel: (a, b) => (b.s - a.s) || b.dj.localeCompare(a.dj), data: (a, b) => b.dj.localeCompare(a.dj) || (b.s - a.s), julg: (a, b) => (b.dd || "").localeCompare(a.dd || "") || (b.s - a.s) }[f.s] || ((a, b) => b.s - a.s);
@@ -4952,7 +4866,7 @@
       { rot: "Período", titulo: "Período de publicação", tipo: "um", obrigatorio: true, semLimpar: true, padrao: "u3", vertical: true, rotAtual: () => "Últimos 3 meses", rotValor: (v) => rotPerD(v).replace(/^(em|nos|de) /, "").replace(/^./, (c) => c.toUpperCase()), get: () => f.m, set: (v) => (f.m = v),
         ...(anoIni ? { datas: "intervalo", min: `${anoIni}-01-01`, max: hojeD, rotAtalhos: "Atalhos" } : {}), grupos: [["", ""], ["m", "Mês"], ["a", "Ano"]],
         opcoes: () => [{ v: "u3", t: "Últimos 3 meses" }, ...(anoIni ? [{ v: "u12", t: "Últimos 12 meses" }, { v: "u60", t: "Últimos 5 anos" }, { v: "base", t: `Toda a base (desde ${anoIni})`, curto: `Desde ${anoIni}` }] : []), ...meses.map((m) => ({ g: "m", v: m, t: fmtMesL(m) })), ...anosD.map((a) => ({ g: "a", v: a, t: a, n: ixD.anos.find((x) => x.a === a)?.n }))] },
-      { rot: "Órgão", tipo: "um", get: () => f.o, set: (v) => (f.o = v), opcoes: () => [{ v: "", t: "Todos os órgãos" }, { v: "sup", t: "Corte Especial e Seções" }, { v: "turmas", t: "Turmas" }],
+      { rot: "Órgão", titulo: "Órgão julgador", tipo: "varios", get: () => f.o, set: (v) => (f.o = v), opcoes: () => [{ v: "", t: "Todos os órgãos" }, ...Object.entries(D.orgaos).map(([k, v]) => ({ v: k, t: v }))],
         nota: "A Corte Especial e as Seções uniformizam a jurisprudência do Tribunal; as Turmas julgam a maior parte dos recursos." },
       { rot: "Relevância", tipo: "um", get: () => f.n, set: (v) => (f.n = v), opcoes: () => [{ v: "", t: "Relevantes e alta", ponto: "rel" }, { v: "alta", t: "Só sinal forte de relevância", curto: "Sinal forte", ponto: "alta" }],
         nota: "Sinal forte de relevância: 10 pontos ou mais na classificação automática (veja Sobre). A pontuação indica prioridade de leitura, não a força vinculante do precedente." },
@@ -5577,7 +5491,7 @@
     }
     const pil = pilulas($("#sem-pil"), [
       { rot: "Matéria", tipo: "materia", get: () => f.a, set: (v) => (f.a = v), cont: () => cA },
-      { rot: "Tipo", titulo: "Tipo de novidade", tipo: "multi", get: () => f.tp, set: (v) => (f.tp = v), opcoes: () => Object.entries(TIPOS).map(([k, v]) => ({ v: k, t: v.rot, n: todos.filter((x) => x.tp === k && casaMat(f.a, x.ar, x.sa)).length })) },
+      { rot: "Tipo", titulo: "Tipo de novidade", tipo: "multi", get: () => f.tp, set: (v) => (f.tp = v), opcoes: () => Object.entries(TIPOS).map(([k, v]) => ({ v: k, t: v.longo || v.rot, curto: v.rot, n: todos.filter((x) => x.tp === k && casaMat(f.a, x.ar, x.sa)).length })) },
       defOrdem(() => f.g, (v) => (f.g = v), [{ v: "tipo", t: "Tipo de novidade" }, { v: "mat", t: "Matéria" }, { v: "dia", t: "Dia" }], "Escolha como agrupar as novidades da semana."),
     ], desenhar);
     $("#sem-resumo").addEventListener("click", (e) => { const b = e.target.closest("[data-sem-tp]"); if (!b) return; const k = b.dataset.semTp; f.tp = f.tp.includes(k) ? f.tp.filter((x) => x !== k) : [...f.tp, k]; desenhar(); });
@@ -6331,7 +6245,7 @@
     const pil = pilulas($("#is-pil"), [
       { rot: "Matéria", tipo: "materia", get: () => f.a, set: (v) => (f.a = v), cont: () => ca },
       { rot: "Período", titulo: "Período ou ano", tipo: "um", get: () => f.e, set: (v) => (f.e = v), rotAtual: () => "Todas as edições", rotValor: rotPer, vertical: true,
-        opcoes: () => [{ v: "", t: `Todas as edições (desde a nº ${eds[eds.length - 1][0]}, de ${eds[eds.length - 1][1].slice(0, 4)})`, curto: "Todas as edições" }, { v: "u10", t: "Últimas 10 edições" }, { v: "d90", t: "Últimos 90 dias" }, { v: "d365", t: "Último ano" }, ...anos.map((a) => ({ v: `a:${a}`, t: `Ano de ${a}`, curto: `Ano ${a}` }))],
+        opcoes: () => [{ v: "", t: `Todas as edições (desde a nº ${eds[eds.length - 1][0]}, de ${eds[eds.length - 1][1].slice(0, 4)})`, curto: "Todas as edições" }, { v: "u10", t: "Últimas 10 edições" }, { v: "d90", t: "Últimos 90 dias" }, { v: "d365", t: "Último ano" }, ...anos.map((a) => ({ g: "a", v: `a:${a}`, t: a, curto: `Ano ${a}` }))], grupos: [["", ""], ["a", "Ano"]],
         nota: "Edições antigas são carregadas por ano, na hora, e podem levar alguns segundos." },
       { rot: "Órgão", tipo: "varios", vertical: true, get: () => f.org, set: (v) => (f.org = v), titulo: "Órgão julgador",
         opcoes: () => [{ v: "", t: "Todos os órgãos" }, ...orgaos.map((o) => ({ v: o, t: o, n: co[o] || 0 }))] },
@@ -6938,9 +6852,10 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.22";
+  const VERSAO = "2026.12.22b";
   const NOVIDADES = [
     ["2026-12-22", [
+      "Filtros refeitos em todas as telas: um único botão abre o painel, com caixas de marcar e “Todos” no alto de cada lista; o que está aplicado aparece em etiquetas que saem com um clique.",
       "Destaques, Seleção automática: o período agora vai até o começo da base, com 12 meses, 5 anos, ano, intervalo de datas ou toda a base.",
       "Ementas: itens numerados (1., 3.1, a) sempre alinhados, em todos os formatos publicados pelo STJ; cada item da tese de julgamento em sua própria linha.",
       "Ao salvar, as pastas aparecem junto do marcador; os avisos na tela não se acumulam mais.",
