@@ -73,6 +73,15 @@ function lerCookie(req, nome) {
   return "";
 }
 
+// Cabeçalhos de segurança: o site não pode ser exibido dentro de outra página nem ter arquivos reinterpretados.
+function protegido(r, h) {
+  h.set("X-Content-Type-Options", "nosniff");
+  h.set("X-Frame-Options", "DENY");
+  h.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  h.set("Strict-Transport-Security", "max-age=31536000");
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+
 export async function onRequest(context) {
   const base = (context.env.SUPABASE_URL || SUPABASE_URL).replace(/\/+$/, "");
   const chave = context.env.SUPABASE_CHAVE || SUPABASE_CHAVE;
@@ -83,7 +92,7 @@ export async function onRequest(context) {
     const r = await context.next();
     const h = new Headers(r.headers);
     h.set("Cache-Control", "no-cache");
-    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+    return protegido(r, h);
   }
 
   const token = lerCookie(context.request, "radar_at");
@@ -96,7 +105,7 @@ export async function onRequest(context) {
     h.set("Cache-Control", (h.get("Cache-Control") || "no-cache").replace(/\bpublic\b/, "private"));
     if (!/\bprivate\b/.test(h.get("Cache-Control"))) h.set("Cache-Control", `private, ${h.get("Cache-Control")}`);
     h.set("Vary", "Cookie");
-    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+    return protegido(r, h);
   }
 
   // Sem passe válido: páginas voltam à tela de entrada; arquivos respondem 401.
