@@ -992,7 +992,15 @@
   // Mesma regra do script de coleta (pontuar): sem tese, não são destaque o recurso não conhecido, o dissídio não
   // demonstrado e o agravo contra a negativa de seguimento do recurso extraordinário (Temas 181 e 339 do STF).
   const RE_SEM_MERITO = /nao conhecid|dissidio (?:jurisprudencial )?nao (?:demonstrado|comprovado|configurado)|sumula (?:n\.? ?)?(?:168|315)\b/;
+  // Teses antigas vêm com quebra no fim de cada linha do PDF: emenda as linhas, sem juntar itens numerados.
+  const juntarLinhas = (t) => t.replace(/[ \t]*\n+[ \t]*/g, (m, i, s) => {
+    const ant = s[i - 1] || "", prox = s.slice(i + m.length, i + m.length + 10);
+    if (ant === "," || /(?:^|[\s(])(?:arts?|n|ns|inc|par|min|rel|fls?|p|c|dec)\.$/i.test(s.slice(Math.max(0, i - 7), i))) return " ";
+    if (/^(?:\d{1,2}(?:\.\d+)*\s*[.)-](?!\d)|[a-z]\)|\(?[ivxIVX]+\)|[IVX]+\s*[-–.])/.test(prox)) return "\n";
+    return /^\p{Ll}/u.test(prox) || !/[.;:!?"”)]/.test(ant) ? " " : "\n";
+  });
   function semMerito(x) {
+    if (x?.tese && !x._jl) { x._jl = 1; if (typeof x.tese === "string" && x.tese.includes("\n")) x.tese = juntarLinhas(x.tese); }
     if (!x || x.tese || typeof x.s !== "number") return false;
     // "Superação do entendimento" em agravo ou embargos quase nunca é mudança de jurisprudência: não soma pontos.
     if (!x._rv && /^(AgInt|AgRg|EDcl)\b/.test(x.cl || "") && (x.rz || []).includes("mudanca")) { x.s -= 4; x.rz = x.rz.filter((k) => k !== "mudanca"); }
