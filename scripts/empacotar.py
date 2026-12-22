@@ -11,16 +11,19 @@ import gzip
 import hashlib
 import io
 import json
+import re
 import shutil
 import sys
 import tarfile
 import time
+import unicodedata
 import urllib.request
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 ORIGEM, DESTINO = RAIZ / "site", RAIZ / "_site"
 MESES_EM_JSON = 3
+LIMIAR_DESTAQUE = 6  # o mesmo de atualizar.py
 
 # Leitores de PDF e DOCX usados pelo "Verificar petição" e fontes do site, servidos pelo próprio site (sem CDN).
 # Vêm dos pacotes oficiais no registro do npm, em versões fixas, e só são publicados se o
@@ -72,6 +75,41 @@ def vendor(destino: Path) -> None:
     print("Leitores de arquivo (vendor):", ", ".join(sorted(p.name for p in destino.iterdir())))
 
 
+SEM_MERITO = re.compile(r"nao conhecid|dissidio (?:jurisprudencial )?nao (?:demonstrado|comprovado|configurado)|sumula (?:n\.? ?)?(?:168|315)\b")
+
+
+def destaque(r: dict) -> dict | None:
+    """Cópia do acórdão para a Seleção automática, ou None se não for destaque (mesma regra de semMerito em app.js)."""
+    s, rz = r.get("s") or 0, list(r.get("rz") or [])
+    if s < LIMIAR_DESTAQUE:
+        return None
+    cl = r.get("cl") or ""
+    if not r.get("tese"):
+        if "mudanca" in rz and re.match(r"(AgInt|AgRg|EDcl)\b", cl):
+            s -= 4
+            rz.remove("mudanca")
+        fim = unicodedata.normalize("NFD", (r.get("em") or "")[-900:].lower())
+        fim = re.sub(r"\s+", " ", "".join(c for c in fim if not unicodedata.combining(c)))[-700:]
+        if s < LIMIAR_DESTAQUE or re.search(r"\bn[oa]s? (?:RE|ARE)\b", cl) or SEM_MERITO.search(fim):
+            return None
+    return {**{k: v for k, v in r.items() if k not in ("notas", "info", "leg")}, "s": s, "rz": rz}
+
+
+def gravar_destaques(por_ano: dict[str, list[dict]], pasta: Path) -> None:
+    """Um arquivo por ano com os destaques de toda a base, e o índice dos anos."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    total = 0
+    for ano, lista in por_ano.items():
+        lista.sort(key=lambda r: (r.get("dj") or "", r["s"]), reverse=True)
+        gz = gzip.compress(json.dumps(lista, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), compresslevel=9, mtime=0)
+        (pasta / f"{ano}.json.gz").write_bytes(gz)
+        total += len(gz)
+    indice = json.dumps({"anos": [{"a": a, "n": len(por_ano[a])} for a in sorted(por_ano)]}).encode("utf-8")
+    (pasta / "indice.json").write_bytes(indice)
+    (pasta / "indice.json.gz").write_bytes(gzip.compress(indice, mtime=0))
+    print(f"Destaques por ano: {len(por_ano)} anos; {sum(map(len, por_ano.values()))} acórdãos; {total / 1e6:.1f} MB.")
+
+
 def main() -> None:
     if DESTINO.exists():
         shutil.rmtree(DESTINO)
@@ -81,6 +119,7 @@ def main() -> None:
     meses = sorted(p.name for p in base.iterdir() if p.is_dir()) if base.exists() else []
     recentes = set(meses[-MESES_EM_JSON:])
     bruto = compacto = 0
+    por_ano: dict[str, list[dict]] = {}
     for mes in meses:
         dest = DESTINO / "data" / "acordaos" / mes
         dest.mkdir(parents=True, exist_ok=True)
@@ -90,9 +129,12 @@ def main() -> None:
             (dest / (arq.name + ".gz")).write_bytes(gz)
             bruto += len(dados)
             compacto += len(gz)
+            por_ano.setdefault(mes[:4], []).extend(d for d in map(destaque, json.loads(dados)) if d)
             if mes in recentes:
                 shutil.copyfile(arq, dest / arq.name)
                 compacto += len(dados)
+    if por_ano:
+        gravar_destaques({a: l for a, l in por_ano.items() if l}, DESTINO / "data" / "destaques")
     arquivos = [f for f in DESTINO.rglob("*") if f.is_file()]
     total = sum(f.stat().st_size for f in arquivos)
     maior = max((f.stat().st_size for f in arquivos), default=0)

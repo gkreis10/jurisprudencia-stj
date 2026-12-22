@@ -498,11 +498,18 @@ def pontuar(r: dict) -> tuple[int, list[str]]:
             s += p
             if k not in rz:
                 rz.append(k)
+    # "Superação do entendimento" em agravo ou embargos, sem tese, quase nunca é mudança de jurisprudência.
+    if not r.get("tese") and "mudanca" in rz and re.match(r"^(AgInt|AgRg|EDcl)\b", cl):
+        s -= next((p for k, p, _ in SINAIS_RE if k == "mudanca"), 0)
+        rz.remove("mudanca")
     s -= min(sum(p for rx, p in ROTINA if rx.search(em)), 4)
     if re.search(r"recurso especial (parcialmente )?provido|recurso provido|ordem concedida", em[-400:]):
         s += 1
     # Recurso não conhecido ou dissídio não demonstrado, sem tese: não há mérito; órgão e classe não bastam para destacar.
     if not r.get("tese") and re.search(r"nao conhecid|dissidio (?:jurisprudencial )?nao (?:demonstrado|comprovado|configurado)|sumula (?:n\.? ?)?(?:168|315)(?:/stj|\b)", em[-600:]):
+        s = min(s, 4)
+    # Agravo contra a negativa de seguimento do recurso extraordinário (Temas 181 e 339 do STF): idem.
+    if not r.get("tese") and re.search(r"\bn[oa]s? (?:RE|ARE)\b", cl):
         s = min(s, 4)
     return s, rz
 
