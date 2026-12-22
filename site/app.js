@@ -4408,7 +4408,7 @@
     }
 
     // ---------------------------------------------------------------- painel
-    let sec = null, espera = 0;
+    let sec = -1, espera = 0;
     const aberto = () => FL.pil === api;
     const foto = () => JSON.stringify(defs.map((d) => d.get()));
     const aplicarJa = () => { clearTimeout(espera); espera = 0; if (!raiz.isConnected) return; aoMudar(); if (aberto()) pintar(); };
@@ -4494,7 +4494,7 @@
     function abrirPainel() {
       fecharPopF(); FL.pil = api;
       dentro.forEach((d) => { d._nenhum = false; d._q = ""; });
-      if (sec === null) { const d = dentro.find((x) => ativo(x) && x.tipo !== "toggle") || dentro.find((x) => x.tipo === "materia") || dentro.find((x) => x.tipo !== "toggle"); sec = defs.indexOf(d); }
+      sec = -1; // abre com todas as seções recolhidas
       FL.el.innerHTML = `<header><h2>Filtros</h2><button type="button" class="btn-ico" data-fechar-pop aria-label="Fechar">${ico("x")}</button></header><div class="fl-corpo"></div><footer><button type="button" class="fl-limpar" data-fl-limpar>Limpar</button><button type="button" class="btn btn-pri fl-ver" data-fechar-pop>Ver resultados</button></footer>`;
       pintar();
       FL.el.hidden = false; FL.veu.hidden = false; void FL.el.offsetWidth;
@@ -6852,7 +6852,7 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.22b";
+  const VERSAO = "2026.12.22c";
   const NOVIDADES = [
     ["2026-12-22", [
       "Filtros refeitos em todas as telas: um único botão abre o painel, com caixas de marcar e “Todos” no alto de cada lista; o que está aplicado aparece em etiquetas que saem com um clique.",
