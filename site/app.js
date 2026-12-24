@@ -7049,11 +7049,11 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.24c";
+  const VERSAO = "2026.12.24d";
   const NOVIDADES = [
     ["2026-12-24", [
       "Atualize-se: a Edição do dia reúne as 10 novidades mais importantes, com índice, tempo de leitura e fim. As demais continuam em “Todas”.",
-      "Exemplos: botão “Exemplo” em súmulas, temas e IACs, com um caso hipotético e o que o enunciado diz sobre ele. Todas as súmulas vigentes do STJ já têm exemplo; os temas entram aos poucos.",
+      "Exemplos: botão “Exemplo” em súmulas, temas e IACs, com um caso hipotético e o que o enunciado diz sobre ele. Todas as súmulas vigentes e todos os temas e IACs com tese fixada têm o seu.",
       "Menu lateral: o botão ao lado do título (ou a tecla “[”) reduz o menu aos ícones, e a página ocupa a tela.",
       "Acórdãos: o resultado do julgamento aparece no cartão e virou filtro na Pesquisa e na Seleção automática.",
       "Aparência clara, escura ou automática, no menu da conta.",
