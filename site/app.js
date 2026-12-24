@@ -7049,7 +7049,7 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.24d";
+  const VERSAO = "2026.12.24e";
   const NOVIDADES = [
     ["2026-12-24", [
       "Atualize-se: a Edição do dia reúne as 10 novidades mais importantes, com índice, tempo de leitura e fim. As demais continuam em “Todas”.",
