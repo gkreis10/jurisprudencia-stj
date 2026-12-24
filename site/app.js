@@ -2013,7 +2013,7 @@
 
   // Exemplos didáticos (exemplos.json): caso hipotético e o que o enunciado resolve nele. Chaves "s:7" e "t:Tema-929".
   const exemplos = () => (D.exP = D.exP || fetch(`exemplos.json?v=${VERSAO}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => (D.ex = x)));
-  const exemploHTML = (k) => { const x = D.ex?.[k]; return x ? `<div class="exemplo"><b>Exemplo hipotético</b><p>${esc(x[0])}</p><p><strong>Na prática:</strong> ${esc(x[1])}</p></div>` : ""; };
+  const exemploHTML = (k) => { const x = D.ex?.[k]; return x ? `<div class="exemplo"><b>Exemplo hipotético</b><p>${esc(x[0])}</p><p><strong>${k[0] === "s" ? "O que a súmula diz" : k.startsWith("t:IAC") ? "O que o IAC diz" : "O que o tema diz"}:</strong> ${esc(x[1])}</p></div>` : ""; };
   const exemploBloco = (k) => (D.ex?.[k] ? `<div class="expansivel ex-exp"><div>${exemploHTML(k)}</div></div>` : "");
   const exemploBotao = (k) => (D.ex?.[k] ? `<button type="button" class="link-acao" data-exemplo aria-expanded="false">${ico("exemplo")} Exemplo</button>` : "");
   document.addEventListener("click", (e) => {
@@ -3288,7 +3288,28 @@
   const disponivel = (v) => (!v.trib || (v.trib === "stj" ? comSTJ() : comSTF())) && (!v.dados || v.dados());
   const vdef = (v) => ({ ...v, ...(v[trib()] || {}) });
   let navLigado = false, maisNav = () => {};
+  // Menu lateral inteiro ou só com ícones; a escolha fica neste navegador e é reaplicada por tema.js antes de a página aparecer.
+  const menuCurto = () => document.documentElement.dataset.menu === "curto";
+  function rotularMenu() {
+    const b = $("#menu-alt"), c = menuCurto(); if (!b) return;
+    b.setAttribute("aria-expanded", String(!c)); b.setAttribute("aria-label", c ? "Expandir o menu lateral" : "Reduzir o menu lateral"); b.title = c ? "Expandir o menu ( [ )" : "Reduzir o menu ( [ )";
+  }
+  function alternarMenu() {
+    const muda = () => { if (menuCurto()) delete document.documentElement.dataset.menu; else document.documentElement.dataset.menu = "curto"; rotularMenu(); $("#menu-dica")?.remove(); };
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(muda); else muda();
+    try { if (menuCurto()) localStorage.removeItem("radar-menu"); else localStorage.setItem("radar-menu", "curto"); } catch { /* sem armazenamento */ }
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest("#menu-alt")) alternarMenu(); });
+  // Com o menu reduzido, o nome da seção aparece ao lado do ícone.
+  const dicaMenu = (e) => {
+    const a = menuCurto() && e.target.closest?.("#menu a"); $("#menu-dica")?.remove(); if (!a) return;
+    const r = a.getBoundingClientRect(), d = document.createElement("div");
+    d.id = "menu-dica"; d.setAttribute("aria-hidden", "true"); d.textContent = a.querySelector("span")?.textContent || ""; d.style.left = `${r.right + 10}px`; d.style.top = `${r.top + r.height / 2}px`;
+    document.body.appendChild(d);
+  };
+  document.addEventListener("pointerover", dicaMenu); document.addEventListener("focusin", dicaMenu);
   function montarNav() {
+    rotularMenu();
     // Grupos recolhíveis (abertos por padrão); a escolha fica guardada neste navegador.
     const link = (v0) => { const v = vdef(v0); return `<a href="#${v.id}" data-v="${v.id}">${ico(v.ico)}<span>${v.menu || v.tit}</span>${v.cont ? '<span class="cont cont-radar" hidden></span>' : ""}${v.cont2 ? '<span class="cont cont-feed" hidden></span>' : ""}${v.cont3 ? '<span class="cont-n cont-salvos" hidden></span>' : ""}</a>`; };
     const ext = (x) => `<a href="${esc(x.href)}" target="_blank" rel="noopener" class="menu-ext">${ico(x.ico)}<span>${esc(x.menu)}</span>${ico("externo", "ext")}</a>`;
@@ -3682,7 +3703,7 @@
     const li = (k, t) => `<li><span class="atalho-k">${k}</span> ${t}</li>`;
     abrirGaveta("Teclado", "Atalhos de teclado", `
       <h3>Em qualquer página</h3>
-      <ul class="lista-atalhos">${li("/", "Pesquisar")}${li("?", "Esta lista")}${li("Esc", "Fechar painel ou menu")}</ul>
+      <ul class="lista-atalhos">${li("/", "Pesquisar")}${li("[", "Reduzir ou expandir o menu lateral")}${li("?", "Esta lista")}${li("Esc", "Fechar painel ou menu")}</ul>
       <h3>Ir para uma seção</h3>
       <p class="nota">Tecle <span class="atalho-k">g</span> e, em seguida, a letra.</p>
       <ul class="lista-atalhos">${secoes.map(([k, v]) => li(`g</span> <span class="atalho-k">${k}`, esc(vdef(v).tit))).join("")}</ul>
@@ -3701,6 +3722,7 @@
     gEspera = 0;
     if (e.key === "g" && !e.shiftKey) { gEspera = Date.now(); return; }
     if (e.key === "?") { e.preventDefault(); ajudaAtalhos(); }
+    if (e.key === "[") { e.preventDefault(); alternarMenu(); }
   });
 
   // ================================================================ PAINEL
@@ -7027,11 +7049,12 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.24b";
+  const VERSAO = "2026.12.24c";
   const NOVIDADES = [
     ["2026-12-24", [
       "Atualize-se: a Edição do dia reúne as 10 novidades mais importantes, com índice, tempo de leitura e fim. As demais continuam em “Todas”.",
-      "Exemplos: botão “Exemplo” em súmulas, temas e IACs, com um caso hipotético e o que o enunciado resolve nele (primeira leva: 164 enunciados).",
+      "Exemplos: botão “Exemplo” em súmulas, temas e IACs, com um caso hipotético e o que o enunciado diz sobre ele. Todas as súmulas vigentes do STJ já têm exemplo; os temas entram aos poucos.",
+      "Menu lateral: o botão ao lado do título (ou a tecla “[”) reduz o menu aos ícones, e a página ocupa a tela.",
       "Acórdãos: o resultado do julgamento aparece no cartão e virou filtro na Pesquisa e na Seleção automática.",
       "Aparência clara, escura ou automática, no menu da conta.",
       "O cartão se expande até virar a ficha, e o ícone de copiar mostra um “✓”.",
