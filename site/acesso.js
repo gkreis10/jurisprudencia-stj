@@ -463,21 +463,26 @@
           <div class="conta-cab"><span class="conta-av" aria-hidden="true">${inicial}</span><div><p class="conta-email" title="${esc(email)}">${esc(email.split("@")[0])}<small>@${esc(dominio)}</small></p><p class="conta-sinc" id="conta-sinc">Sincronizado</p></div></div>
           <a role="menuitem" href="#salvos" data-conta="ir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>Salvos</a>
           <a role="menuitem" href="#sobre?s=novidades" data-conta="ir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>Novidades do site</a>
+          <div class="conta-tema" role="group" aria-label="Aparência"><button type="button" role="menuitemradio" data-tema="claro" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Claro</button><button type="button" role="menuitemradio" data-tema="escuro" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>Escuro</button><button type="button" role="menuitemradio" data-tema="auto" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Auto</button></div>
           <button type="button" role="menuitem" data-conta="senha"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Trocar senha</button>
           <hr>
           <button type="button" role="menuitem" data-conta="sair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Sair</button>
         </div>`;
       const bt = wrap.querySelector(".conta-bt"), menu = wrap.querySelector(".conta-menu");
+      const marcarTema = () => menu.querySelectorAll("[data-tema]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.tema === (window.RadarTema?.valor || "auto"))));
+      marcarTema();
       const abrirMenu = (sim) => { if (menu.hidden !== sim) return; menu.hidden = !sim; bt.setAttribute("aria-expanded", String(sim)); };
       bt.addEventListener("click", (e) => { e.stopPropagation(); abrirMenu(menu.hidden); });
       document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) abrirMenu(false); });
       wrap.addEventListener("keydown", (e) => {
         if (e.key === "Escape") { abrirMenu(false); bt.focus(); return; }
         if (menu.hidden || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
-        e.preventDefault(); const l = [...menu.querySelectorAll("[role=menuitem]")], k = l.indexOf(document.activeElement);
+        e.preventDefault(); const l = [...menu.querySelectorAll("[role^=menuitem]")], k = l.indexOf(document.activeElement);
         l[(k + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length].focus();
       });
       menu.addEventListener("click", (e) => {
+        const tm = e.target.closest("[data-tema]")?.dataset.tema;
+        if (tm) { window.RadarTema?.mudar(tm); marcarTema(); return; }
         const a = e.target.closest("[data-conta]")?.dataset.conta;
         if (!a) return;
         abrirMenu(false);
