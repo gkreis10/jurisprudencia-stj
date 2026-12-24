@@ -204,19 +204,19 @@
     return enviando;
   }
 
-  // Alterações feitas em outro aparelho enquanto esta aba estava aberta: oferece recarregar.
-  let avisouOutro = false, conferindo = false;
+  // Alterações feitas em outro aparelho enquanto esta aba estava aberta: entram direto no site.
+  let conferido = 0, conferindo = false;
   async function conferirOutroAparelho() {
-    if (!S || ls.get(PEND) || avisouOutro || conferindo) return;
+    if (!S || ls.get(PEND) || conferindo || Date.now() - conferido < 15000) return;
+    conferido = Date.now();
     conferindo = true; // o foco e o retorno à aba disparam juntos: uma conferência por vez
     try {
       if (!(await renovar())) return;
       const c = await lerConta();
       if (c && ls.get(SINC) && c.atualizado > ls.get(SINC)) {
-        avisouOutro = true;
-        avisoTopo("Há alterações feitas em outro aparelho.", "Atualizar", () => {
-          ls.set(DADOS, JSON.stringify(c.dados)); ls.set(SINC, c.atualizado); location.reload();
-        });
+        if (ls.get(PEND)) return; // mudou algo aqui durante a consulta: vale o daqui
+        ultimo = null; ls.set(DADOS, JSON.stringify(c.dados)); ls.set(SINC, c.atualizado);
+        window.RadarApp?.receber(c.dados);
       }
     } catch { /* sem conexão */ } finally { conferindo = false; }
   }
@@ -456,24 +456,32 @@
       const email = S?.user?.email || "";
       const wrap = document.createElement("div");
       wrap.className = "conta";
+      const inicial = esc((email[0] || "?").toUpperCase()), dominio = email.split("@")[1] || "";
       wrap.innerHTML = `
-        <button type="button" class="conta-bt" id="conta-bt" aria-haspopup="menu" aria-expanded="false" title="${esc(email)}">${esc((email[0] || "?").toUpperCase())}</button>
+        <button type="button" class="conta-bt" id="conta-bt" aria-haspopup="menu" aria-expanded="false" aria-label="Sua conta" title="Sua conta">${inicial}</button>
         <div class="conta-menu" role="menu" hidden>
-          <p class="conta-email">${esc(email)}</p>
-          <p class="conta-sinc" id="conta-sinc">Dados salvos na sua conta</p>
-          <button type="button" role="menuitem" data-conta="senha">Trocar senha</button>
-          <button type="button" role="menuitem" data-conta="sair">Sair</button>
+          <div class="conta-cab"><span class="conta-av" aria-hidden="true">${inicial}</span><div><p class="conta-email" title="${esc(email)}">${esc(email.split("@")[0])}<small>@${esc(dominio)}</small></p><p class="conta-sinc" id="conta-sinc">Sincronizado</p></div></div>
+          <a role="menuitem" href="#salvos" data-conta="ir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>Salvos</a>
+          <a role="menuitem" href="#sobre?s=novidades" data-conta="ir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>Novidades do site</a>
+          <button type="button" role="menuitem" data-conta="senha"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Trocar senha</button>
+          <hr>
+          <button type="button" role="menuitem" data-conta="sair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Sair</button>
         </div>`;
       const bt = wrap.querySelector(".conta-bt"), menu = wrap.querySelector(".conta-menu");
-      const abrirMenu = (sim) => { menu.hidden = !sim; bt.setAttribute("aria-expanded", String(sim)); };
+      const abrirMenu = (sim) => { if (menu.hidden !== sim) return; menu.hidden = !sim; bt.setAttribute("aria-expanded", String(sim)); };
       bt.addEventListener("click", (e) => { e.stopPropagation(); abrirMenu(menu.hidden); });
       document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) abrirMenu(false); });
-      wrap.addEventListener("keydown", (e) => { if (e.key === "Escape") { abrirMenu(false); bt.focus(); } });
+      wrap.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { abrirMenu(false); bt.focus(); return; }
+        if (menu.hidden || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+        e.preventDefault(); const l = [...menu.querySelectorAll("[role=menuitem]")], k = l.indexOf(document.activeElement);
+        l[(k + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length].focus();
+      });
       menu.addEventListener("click", (e) => {
         const a = e.target.closest("[data-conta]")?.dataset.conta;
         if (!a) return;
         abrirMenu(false);
-        if (a === "sair") sair(); else trocarSenha();
+        if (a === "sair") sair(); else if (a === "senha") trocarSenha();
       });
       topo.appendChild(wrap);
       estadoSinc(ls.get(PEND) ? "pend" : "ok");
@@ -483,7 +491,7 @@
   function estadoSinc(e) {
     const el = document.getElementById("conta-sinc");
     if (!el) return;
-    el.textContent = e === "erro" ? "Sem conexão: as alterações serão enviadas assim que possível" : e === "pend" ? "Enviando alterações…" : "Dados salvos na sua conta";
+    el.textContent = e === "erro" ? "Sem conexão" : e === "pend" ? "Sincronizando…" : "Sincronizado";
     el.dataset.estado = e;
   }
   function avisoTopo(texto, rot, fn) {
