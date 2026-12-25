@@ -833,6 +833,46 @@
     .replace(/([\p{L}\d)])\.(?=\p{Lu}\p{Ll})/gu, "$1. ")
     .replace(/\)(?=\p{L})/gu, ") ")
     .replace(/(\s(?:e|ou))\((?=[a-z]\))/g, "$1 (");
+  // ================================================================ RELEVÂNCIA
+  // Ordena resultados pelo quanto combinam com o que foi digitado: a expressão no título ou no nome popular vale
+  // mais do que as palavras soltas, que valem mais do que uma menção no meio do texto.
+  const Relev = (() => {
+    const VAZ = new Set("a o as os um uma uns umas de da do das dos e em no na nos nas com por pela pelo para que se ao aos ou qual quem como sobre".split(" "));
+    const guarda = new WeakMap();
+    const palavras = (t) => norm(t).replace(/(\d)\.(?=\d{3})/g, "$1").split(/[^a-z0-9]+/).filter((w) => w && !VAZ.has(w));
+    const fonte = (w) => { if (/\d/.test(w) || w.length < 4) return `${w}s?`; const s = singular(w); return s.length > 5 ? `${s.slice(0, -1)}[a-z]{0,4}` : `${s}(?:s|es)?`; };
+    // campos(x) devolve { c: [[texto, peso], …], b: texto completo }; o preparo de cada item é feito uma vez.
+    function compilar(q, campos) {
+      const T = [...new Set(palavras(q))].map(fonte), P = palavras(q).map(fonte);
+      if (!T.length) return { vazio: true, pontos: () => 0, cobertura: () => 1 };
+      const um = T.map((s) => new RegExp(`(?:^| )${s}(?= |$)`)), todos = T.map((s) => new RegExp(`(?:^| )${s}(?= |$)`, "g"));
+      const igual = new RegExp(`^${P.join(" ")}$`), frase = new RegExp(`(?:^| )${P.join(" ")}(?= |$)`), frases = new RegExp(frase.source, "g");
+      const prep = (x) => { let g = guarda.get(x); if (!g) { const k = campos(x); g = { c: k.c.filter(([t]) => t).map(([t, p]) => [palavras(t).join(" "), p]), b: palavras(k.b).join(" ") }; guarda.set(x, g); } return g; };
+      const cobertura = (x) => { const g = prep(x); return um.filter((r) => r.test(g.b) || g.c.some(([t]) => r.test(t))).length / um.length; };
+      const pontos = (x) => {
+        const g = prep(x); let maior = 0, soma = 0;
+        for (const [t, p] of g.c) {
+          const n = um.filter((r) => r.test(t)).length;
+          const v = p * (igual.test(t) ? 1000 : frase.test(t) ? 500 + (t.search(frase) === 0 ? 80 : 0) : n === um.length ? 200 : (40 * n) / um.length);
+          maior = Math.max(maior, v); soma += v;
+        }
+        const corpo = todos.reduce((s, r) => s + Math.min((g.b.match(r) || []).length, 6) * 5, 0) / todos.length + (P.length > 1 ? Math.min((g.b.match(frases) || []).length, 5) * 15 : 0);
+        return maior + soma / 20 + corpo;
+      };
+      return { pontos, cobertura };
+    }
+    return { compilar };
+  })();
+  // Nomes pelos quais os temas são conhecidos e que não aparecem no texto oficial ("tese do século").
+  const APELIDOS = {
+    stj: { 27: "juros abusivos banco", 106: "remédio fora da lista do sus alto custo", 444: "redirecionamento execução fiscal sócio", 577: "distrato imóvel devolução", 710: "credit scoring nota de crédito serasa score", 882: "taxa associação de moradores condomínio fechado", 929: "devolução em dobro má-fé banco", 938: "comissão de corretagem taxa sati", 952: "reajuste plano de saúde idade idoso", 957: "navio vicuña paranaguá pescadores", 958: "tarifa de cadastro avaliação do bem registro", 970: "atraso na entrega de imóvel lucros cessantes multa", 971: "inversão da cláusula penal construtora atraso", 972: "seguro prestamista venda casada banco", 981: "dissolução irregular sócio", 986: "tust tusd icms conta de luz", 988: "taxatividade mitigada agravo de instrumento rol do 1.015", 990: "remédio sem registro anvisa plano de saúde", 996: "minha casa minha vida atraso entrega", 1002: "distrato juros de mora construtora", 1016: "reajuste plano coletivo idade", 1032: "internação psiquiátrica coparticipação", 1051: "recuperação judicial fato gerador crédito", 1061: "consignado fraude assinatura ônus da prova perícia", 1069: "bariátrica cirurgia reparadora plástica", 1076: "honorários por equidade causa de valor alto", 1079: "sistema s teto de vinte salários", 1082: "cancelamento plano de saúde durante tratamento", 1085: "empréstimo desconto em conta salário", 1095: "distrato alienação fiduciária lei 9.514", 1113: "itbi base de cálculo valor venal", 1132: "busca e apreensão notificação mora carro financiado", 1134: "iptu arrematação leilão dívida anterior", 1137: "apreensão de passaporte e cnh devedor medidas atípicas", 1145: "recuperação judicial produtor rural", 1156: "fila de banco dano moral", 1178: "justiça gratuita critérios renda", 1182: "benefícios fiscais icms subvenção irpj csll", 1198: "litigância predatória abusiva", 1204: "propter rem ambiental comprador", 1230: "penhora de salário", 1258: "reconhecimento de pessoas fotografia art 226", 1264: "dívida prescrita serasa limpa nome", 1368: "selic juros de mora 406" },
+    stf: { 6: "remédio de alto custo sus", 69: "tese do século icms na base do pis e da cofins", 118: "iss na base do pis e da cofins tese filhote", 210: "mala extraviada bagagem voo", 246: "terceirização administração pública responsabilidade", 280: "entrada em domicílio invasão de casa sem mandado polícia", 295: "fiador perde a casa", 500: "remédio sem registro na anvisa", 503: "desaposentação", 506: "porte de maconha quarenta gramas usuário drogas", 526: "amante concubina pensão por morte", 529: "uniões estáveis simultâneas pensão duas famílias", 533: "redes sociais orkut responsabilidade google", 548: "vaga em creche", 622: "multiparentalidade dois pais", 725: "terceirização da atividade-fim", 761: "mudança de nome e gênero transexual cartório", 777: "erro de cartório tabelião responsabilidade", 786: "direito ao esquecimento aida curi candelária", 793: "remédio sus união estado município solidariedade", 796: "itbi integralização de capital holding", 809: "herança do companheiro união estável", 810: "correção monetária tr ipca-e fazenda pública precatório", 816: "iss industrialização por encomenda", 822: "homeschooling ensino em casa", 838: "tatuagem concurso público", 881: "quebra da coisa julgada tributária csll", 885: "quebra da coisa julgada tributária csll", 897: "ressarcimento ao erário improbidade prescrição", 935: "contribuição assistencial sindicato", 967: "uber 99 aplicativo proibição", 985: "terço de férias contribuição previdenciária", 987: "marco civil da internet redes sociais artigo 19 facebook perfil falso", 990: "coaf compartilhamento de dados receita federal", 998: "revista íntima presídio", 999: "dano ambiental não prescreve", 1000: "nepotismo cargo político secretário", 1010: "cargo em comissão assessor", 1031: "marco temporal terras indígenas", 1046: "negociado sobre o legislado acordo coletivo", 1053: "divórcio direto separação judicial", 1067: "pis e cofins na própria base", 1068: "prisão imediata júri", 1086: "crucifixo em repartição pública símbolos religiosos", 1093: "difal icms", 1102: "revisão da vida toda inss", 1103: "vacina obrigatória filhos", 1127: "fiador locação comercial bem de família", 1184: "execução fiscal de baixo valor", 1199: "nova lei de improbidade retroatividade", 1205: "iphone gradiente apple marca", 1232: "grupo econômico execução trabalhista", 1234: "remédio de alto custo sus competência justiça federal", 1236: "casamento depois dos setenta separação obrigatória idoso", 1240: "dano moral voo internacional", 1255: "honorários por equidade fazenda pública", 1291: "vínculo de emprego motorista de aplicativo uber", 1389: "pejotização pj", 1412: "maria da penha medida protetiva" },
+  };
+  const CAMPOS_TEMA = (x) => ({ c: [[x._ap, 3], [x.tese, 1.6], [x.q, 1.6], [x.t, 1.6], [x.ass, 0.8]], b: x._n });
+  const CAMPOS_SUM = (x) => ({ c: [[x._rot, 2], [x.t, 1.6]], b: x._n });
+  const CAMPOS_INF = (x) => ({ c: [[x.tema || x.t, 2.4], [x.tese || x.dest, 1.4]], b: x._n });
+  const CAMPOS_CASO = (x) => ({ c: [[x.tit, 3], [x.chapeu, 2.5], [x.busca, 2.5], [x.sub, 1.2]], b: x._n });
+  const porRelev = (q, campos) => { const r = Relev.compilar(q, campos), m = new Map(), p = (x) => { if (!m.has(x)) m.set(x, r.pontos(x)); return m.get(x); }; return (a, b) => p(b) - p(a); };
   const temas = () => carregar("temas", async (t) => {
     const hist = await getJSON("data/historico_temas.json").catch(() => []);
     for (const x of t) {
@@ -840,7 +880,8 @@
       if (!x.tp) x.tp = "Tema";
       // A base do STJ perde algumas quebras de linha ("desde que:(a)", "Seção).Vide"): devolve o espaço.
       for (const k of ["q", "tese", "anot", "info", "delim", "ant", "leg"]) if (x[k]) x[k] = espacarColados(x[k]);
-      x._n = norm([x.tp, x.n, x.q, x.tese, x.ass, x.anot, x.info, x.delim, x.leg, x.sum, x.org, x.sit].join(" "));
+      x._ap = x.tp === "Tema" ? APELIDOS.stj[x.n] || "" : "";
+      x._n = norm([x.tp, x.n, x.q, x.tese, x.ass, x.anot, x.info, x.delim, x.leg, x.sum, x.org, x.sit, x._ap].join(" "));
       x._g = grupoSituacao(x.sit);
       if (/^\*?\s*aguardando/i.test(x.tese || "")) { x._teseAguarda = x.tese.replace(/^\*\s*/, ""); x.tese = ""; }
       x._mov = [x.afet, x.julg, x.pub].filter(Boolean).sort().pop() || "";
@@ -867,7 +908,8 @@
     for (const x of l) {
       x.trib = "stf"; x.org = "Repercussão geral";
       x.sitOrig = x.sit || ""; [x.sit, x._g] = situacaoRG(x);
-      x._n = norm(["tema", x.n, "repercussao geral stf", x.q, x.desc, x.tese, x.ass, x.lc, x.rel].join(" "));
+      x._ap = APELIDOS.stf[x.n] || "";
+      x._n = norm(["tema", x.n, "repercussao geral stf", x.q, x.desc, x.tese, x.ass, x.lc, x.rel, x._ap].join(" "));
       x._mov = [x.rgd, x.dtese, x.sitd].filter(Boolean).sort().pop() || "";
     }
     const idx = new Map(l.map((x) => [`RG-${x.n}`, x]));
@@ -3596,17 +3638,30 @@
       // Com número ("tema 1000"), o número não serve de palavra de busca: só o tema ou a súmula exata, e ela vem primeiro.
       if (num) toks = toks.filter((w) => !/^[\d.]+$/.test(w));
       const primeiro = (l) => [...l.filter((x) => x.n === num), ...l.filter((x) => x.n !== num)];
-      const casa = (x) => toks.length && toks.every((w) => (x._n || "").includes(w));
+      // Cada palavra precisa começar igual ("prescri" acha "prescrição"; "uber" não acha "tubérculo").
+      const reT = new Map(), ini = (w) => { if (!reT.has(w)) reT.set(w, new RegExp(`(?:^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)); return reT.get(w); };
+      const casa = (x) => toks.length && toks.every((w) => ini(w).test(x._n || ""));
       const pedeSum = /sumula/.test(nq), pedeTema = /tema/.test(nq) || (!pedeSum && num);
-      const [t, rg, sm, smf, cp, cpf] = await Promise.all([
+      const [t, rg, sm, smf, cp, cpf, cas] = await Promise.all([
         comSTJ() ? temas().catch(() => []) : [], comSTF() ? temasRG().catch(() => []) : [],
         comSTJ() ? sumulas().catch(() => []) : [], comSTF() ? sumulasSTF().catch(() => []) : [],
-        comSTJ() ? composicao().catch(() => null) : null, comSTF() ? composicaoSTF().catch(() => null) : null]);
+        comSTJ() ? composicao().catch(() => null) : null, comSTF() ? composicaoSTF().catch(() => null) : null, casos().then((d) => d.casos).catch(() => [])]);
       if (meu !== tk) return;
-      const temasL = [...primeiro(t.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x))).slice(0, 6).map((x) => linha(`data-br-tema="${esc(x.tp)}|${x.n}"`, `${esc(x.tp)} ${x.n}/STJ`, esc(cortarTxt(x.tese || x.q, 130)))),
-        ...primeiro(rg.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x))).slice(0, 4).map((x) => linha(`data-br-tema="RG|${x.n}"`, `Tema ${x.n}/STF`, esc(cortarTxt(x.tese || x.q || x.t, 130))))];
-      const smL = [...primeiro(sm.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x))).slice(0, 5).map((x) => linha(`data-br-sum="${x.n}"`, `Súmula ${x.n}/STJ`, esc(cortarTxt(x.t, 130)))),
-        ...primeiro(smf.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x))).slice(0, 4).map((x) => linha(`data-br-sumf="${esc(x._k)}"`, `${esc(x._rot)}/STF`, esc(cortarTxt(x.t, 130))))];
+      // Os mais aderentes primeiro: nome popular, tese e questão pesam mais do que uma menção nas anotações.
+      const porT = porRelev(txt, CAMPOS_TEMA), porS = porRelev(txt, CAMPOS_SUM), rk = (l, por) => (num && (pedeTema || pedeSum) && !toks.length ? l : [...l].sort((a, b) => (b.n === num) - (a.n === num) || por(a, b)));
+      const ach = num && !toks.length ? { base: [] } : acharCasos(cas, txt), hist = [...ach.base].sort(ach.rel);
+      // Nome popular de tema do STF ("tese do século"), mesmo com o site no modo STJ.
+      let rgAntes = false;
+      if (!comSTF() && toks.length) {
+        const nx = Object.keys(APELIDOS.stf).filter((n) => Relev.compilar(txt, (y) => ({ c: [[y.a, 1]], b: "" })).pontos({ a: APELIDOS.stf[n] }) >= 500).map(Number);
+        if (nx.length) { rgAntes = true; const todosRG = await temasRG().catch(() => []); if (meu !== tk) return; rg.push(...todosRG.filter((x) => nx.includes(x.n))); }
+      }
+      const linCaso = (x) => linha(`data-br-caso="${esc(x.id)}"`, esc(x.tit), esc(x.chapeu)), casoCerto = hist.filter((x) => ach.pt.get(x) >= 500).slice(0, 3).map(linCaso), casoResto = casoCerto.length ? [] : hist.filter((x) => ach.pt.get(x) >= 60).slice(0, 3).map(linCaso);
+      const temasL = [...rk(primeiro(t.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x))), porT).slice(0, 6).map((x) => linha(`data-br-tema="${esc(x.tp)}|${x.n}"`, `${esc(x.tp)} ${x.n}/STJ`, esc(cortarTxt(x.tese || x.q, 130)))),
+        ...rk(primeiro(rg.filter((x) => (pedeTema && num ? x.n === num : false) || casa(x))), porT).slice(0, 4).map((x) => linha(`data-br-tema="RG|${x.n}"`, `Tema ${x.n}/STF`, esc(cortarTxt(x.tese || x.q || x.t, 130))))];
+      if (rgAntes) temasL.unshift(...temasL.splice(temasL.findIndex((y) => y.includes('data-br-tema="RG|'))));
+      const smL = [...rk(primeiro(sm.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x))), porS).slice(0, 5).map((x) => linha(`data-br-sum="${x.n}"`, `Súmula ${x.n}/STJ`, esc(cortarTxt(x.t, 130)))),
+        ...rk(primeiro(smf.filter((x) => (pedeSum && num ? x.n === num : false) || (!num || !pedeSum) && casa(x))), porS).slice(0, 4).map((x) => linha(`data-br-sumf="${esc(x._k)}"`, `${esc(x._rot)}/STF`, esc(cortarTxt(x.t, 130))))];
       // Nada encontrado: tenta corrigir erros de digitação ("presrição" → "prescrição") pelo vocabulário da base.
       let corrigido = "";
       if (!temasL.length && !smL.length && toks.length && !num) {
@@ -3624,10 +3679,10 @@
         ...(cpf?.ministros || []).filter(casa).slice(0, 4).map((m) => linha(`data-br-minf="${esc(m.id)}"`, esc(m.nome), "Ministro do STF"))];
       const acoes = [comSTJ() ? linha(`data-br-ir="pesquisa"`, `Pesquisar “${esc(txt)}” nos acórdãos`, "Acervo de acórdãos do STJ") : "",
         linha(`data-br-ir="repetitivos"`, `Pesquisar “${esc(txt)}” nos precedentes`, comSTJ() ? "Repetitivos, IAC e controvérsias" : "Temas de repercussão geral")].filter(Boolean);
-      const nada = !temasL.length && !smL.length && !minL.length;
+      const nada = !temasL.length && !smL.length && !minL.length && !casoCerto.length && !casoResto.length;
       res.innerHTML = (corrigido ? `<p class="nota br-corr">Mostrando resultados para “${esc(corrigido)}”.</p>` : "")
         + (nada ? `<p class="nota">Nenhum tema, súmula ou ministro com esses termos. Tente menos palavras ou o número (ex.: “tema 1234”, “súmula 7”), ou pesquise nos acórdãos:</p>` : "")
-        + grupo("Temas", temasL) + grupo("Súmulas", smL) + grupo("Ministros", minL) + grupo("Pesquisar em", acoes);
+        + grupo("Julgados paradigmáticos", casoCerto) + grupo("Temas", temasL) + grupo("Súmulas", smL) + grupo("Julgados paradigmáticos", casoResto) + grupo("Ministros", minL) + grupo("Pesquisar em", acoes);
     }
     q.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(procurar, 160); });
     $("#br-f").addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(tm); procurar().then(() => $(".br-it", res)?.click()); });
@@ -3646,6 +3701,7 @@
       else if (d.brSumf) abrirSumulaSTF(d.brSumf);
       else if (d.brMin) abrirMinistro(d.brMin);
       else if (d.brMinf) abrirMinistroSTF(d.brMinf);
+      else if (d.brCaso) location.hash = `#casos?c=${encodeURIComponent(d.brCaso)}`;
       else if (d.brIr) location.hash = `#${d.brIr}?q=${encodeURIComponent(txt)}`;
     });
   }
@@ -4790,8 +4846,13 @@
       concluir(descartar) { const pend = espera; clearTimeout(espera); espera = 0; dentro.forEach((d) => { d._nenhum = false; d._q = ""; }); if (pend && !descartar && raiz.isConnected) aoMudar(); },
     };
     desenhar();
+    // A ordem passa a ser a da relevância quando se digita algo: o rótulo acompanha.
+    const cx = raiz.parentElement?.querySelector("input");
+    if (cx && defs.some((d) => d.cls === "ordem")) cx.addEventListener("input", debounce(() => { if (raiz.isConnected && !aberto()) desenhar(); }, 320));
     return api;
   }
+  // Com termos de busca e sem escolha da pessoa, a ordem é a da relevância.
+  const ordB = (f, padrao = "rec") => (f.q?.trim() && !f._esc && f.s === padrao ? "rel" : f.s);
   // "Ordenar por": mesma aparência em todas as listas; a primeira opção é o padrão.
   function defOrdem(get, set, opcoes, nota) {
     const padrao = opcoes[0].v;
@@ -4974,7 +5035,7 @@
     };
     const aplicar = async (manter = false) => {
       f.q = $("#if-q").value;
-      gravarHash("destaques", { ...f, e: f.e === "todas" ? "" : f.e, s: f.s === "rec" ? "" : f.s });
+      gravarHash("destaques", { ...f, _esc: "", e: f.e === "todas" ? "" : f.e, s: f.s === "rec" ? "" : f.s });
       const tk = ++tokenInf;
       const faltam = precisa().filter((a) => !carregados.has(a));
       if (faltam.length) {
@@ -5005,11 +5066,11 @@
       ca = contarMat(base, (x) => x.ar, (x) => x.sa);
       lista = base.filter((x) => casaMat(f.a, x.ar, x.sa));
       const porId = (a, b) => b.ed - a.ed || a.id.localeCompare(b.id, "pt-BR", { numeric: true });
-      const ordem = c.vazio && f.s === "rel" ? "rec" : f.s;
+      const ordem = c.vazio ? (f.s === "rel" ? "rec" : f.s) : ordB(f);
       if (ordem === "rec") { lista.sort(porId); grupoDe = (x) => ({ k: x.ed, tit: `Informativo nº ${x.ed}`, sub: `${x.d ? fmtDiaL(x.d).replace(/^\S+, /, "") + (x.d.slice(0, 4) !== hojeISO().slice(0, 4) ? ` de ${x.d.slice(0, 4)}` : "") : ""} · ${((q) => `${q} ${plu(q, "nota")}`)(lista.filter((y) => y.ed === x.ed).length)}`, link: URL_INFO(x.ed) }); }
       if (ordem === "julg") { lista.sort((a, b) => (b.julg || "").localeCompare(a.julg || "") || porId(a, b)); grupoDe = (x) => ({ k: (x.julg || "").slice(0, 7), tit: x.julg ? `Julgados em ${fmtMesL(x.julg.slice(0, 7))}` : "Sem data de julgamento" }); }
       if (ordem === "mat") { const ordA = Object.keys(AREAS); const pos = (x) => { const i = ordA.indexOf((x.ar || [])[0]); return i < 0 ? 99 : i; }; lista.sort((a, b) => pos(a) - pos(b) || porId(a, b)); grupoDe = (x) => { const a = (x.ar || [])[0]; return { k: a || "-", tit: AREAS[a] || "Outras matérias", h: AREA_COR[a], sub: `${((q) => `${q} ${plu(q, "nota")}`)(lista.filter((y) => (y.ar || [])[0] === a).length)}` }; }; }
-      if (ordem === "rel") { lista.sort((a, b) => c.pontua(b._n, norm(b.tema)) - c.pontua(a._n, norm(a.tema)) || porId(a, b)); grupoDe = null; }
+      if (ordem === "rel") { const pr = porRelev(f.q, CAMPOS_INF); lista.sort((a, b) => pr(a, b) || porId(a, b)); grupoDe = null; }
       const nEd = new Set(lista.map((x) => x.ed)).size;
       porEdicao = ordem === "rec";
       edsLista = [...new Set(lista.map((x) => x.ed))];
@@ -5032,7 +5093,7 @@
         opcoes: () => [{ v: "", t: "Todos os órgãos", n: co[""] }, ...Object.entries(GRUPO_ORG).map(([k, [t]]) => ({ v: k, t, n: co[k] || 0 })), ...ORGAOS_INFO.filter((o) => co[o]).map((o) => ({ g: "o", v: o, t: o, n: co[o] }))] },
       { rot: "Relator(a)", tipo: "varios", vertical: true, busca: "Buscar ministro(a)", get: () => f.rl, set: (v) => (f.rl = v),
         opcoes: () => [{ v: "", t: "Todos os relatores" }, ...Object.keys(cr).concat(listaV(f.rl).filter((r) => !cr[r])).sort((a, b) => norm(a).replace(/^ministr[oa]\s+/, "").localeCompare(norm(b).replace(/^ministr[oa]\s+/, ""))).map((r) => ({ v: r, t: r, n: cr[r] || 0 }))] },
-      defOrdem(() => f.s, (v) => (f.s = v), [{ v: "rec", t: "Edição mais recente" }, { v: "julg", t: "Julgamento mais recente" }, { v: "mat", t: "Matéria" }, { v: "rel", t: "Mais aderentes à busca" }],
+      defOrdem(() => ordB(f), (v) => { f.s = v; f._esc = true; }, [{ v: "rec", t: "Edição mais recente" }, { v: "julg", t: "Julgamento mais recente" }, { v: "mat", t: "Matéria" }, { v: "rel", t: "Mais aderentes à busca" }],
         "Por edição e por julgamento, as notas aparecem agrupadas; por matéria, reunidas sob cada ramo do direito."),
     ], aplicar);
     $("#if-q").addEventListener("input", debounce(aplicar, 200));
@@ -6032,7 +6093,7 @@
     };
     const aplicar = () => {
       f.q = $("#sm-q").value;
-      gravarHash("sumulas", { ...f, sit: f.sit === "vig" ? "" : f.sit, s: f.s === "rec" ? "" : f.s });
+      gravarHash("sumulas", { ...f, _esc: "", sit: f.sit === "vig" ? "" : f.sit, s: f.s === "rec" ? "" : f.s });
       // "Súmula 7", "7/STJ", "SV 13", "Súmula Vinculante 13": busca pelo número.
       const qT = f.q.trim().replace(/^s[úu]mulas?\s*/i, "").replace(/\/(stj|stf)$/i, "").replace(/\s*(n\.?|nº)\s*/i, " ").trim();
       const mv = /^(?:sv|vinculante)\s*(\d{1,3})$/i.exec(qT);
@@ -6047,7 +6108,7 @@
       lista = numero != null ? base : b2.filter((x) => casaMat(f.a, x.ar, x.sa));
       const porData = (a, b) => (b._d || "").localeCompare(a._d || "") || b.v - a.v || b.n - a.n;
       const ord = { rec: trib() === "stj" ? (a, b) => b.n - a.n : porData, num: (a, b) => a.n - b.n || (a.trib === "stf") - (b.trib === "stf"), julg: porData, ant: (a, b) => (a._d || "9").localeCompare(b._d || "9") || a.n - b.n,
-        rel: (a, b) => c.pontua(b._n, b._n) - c.pontua(a._n, a._n) || b.n - a.n }[f.s === "rel" && c.vazio ? "rec" : f.s];
+        rel: porRelev(f.q, CAMPOS_SUM) }[c.vazio ? (f.s === "rel" ? "rec" : f.s) : ordB(f)];
       lista.sort(ord);
       $("#sm-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, "súmula")}${f.sit === "vig" && numero == null ? " vigentes" : f.sit === "canc" ? " fora de vigor" : ""} ${explicacaoHTML(c)}`;
       render(true);
@@ -6065,7 +6126,7 @@
         nota: "Primeira Seção: direito público. Segunda Seção: direito privado. Terceira Seção: direito penal. Corte Especial: questões comuns a todas as Seções." }] : []),
       { rot: "Data", tipo: "um", get: () => f.per, set: (v) => (f.per = v), titulo: "Data de aprovação", opcoes: () => PER.map(([v, t]) => ({ v, t })),
         nota: `Data em que o órgão aprovou a súmula${anos.length ? ` (de ${Math.min(...anos)} a ${Math.max(...anos)})` : ""}. Na falta dela, vale a data da publicação.` },
-      defOrdem(() => f.s, (v) => (f.s = v), [{ v: "rec", t: trib() === "stj" ? "Mais recentes" : "Mais recentes (data)" }, { v: "num", t: "Número (menor primeiro)" }, { v: "julg", t: "Aprovação mais recente" }, { v: "ant", t: "Aprovação mais antiga" }, { v: "rel", t: "Mais aderentes à busca" }]),
+      defOrdem(() => ordB(f), (v) => { f.s = v; f._esc = true; }, [{ v: "rec", t: trib() === "stj" ? "Mais recentes" : "Mais recentes (data)" }, { v: "num", t: "Número (menor primeiro)" }, { v: "julg", t: "Aprovação mais recente" }, { v: "ant", t: "Aprovação mais antiga" }, { v: "rel", t: "Mais aderentes à busca" }]),
     ], aplicar);
     $("#sm-q").addEventListener("input", debounce(aplicar, 200));
     $("#sm-lista").addEventListener("click", (e) => {
@@ -6467,11 +6528,11 @@
     };
     const aplicar = async () => {
       f.q = $("#is-q").value;
-      gravarHash("infostf", { ...f, tese: f.tese ? "1" : "", s: f.s === "rec" ? "" : f.s });
+      gravarHash("infostf", { ...f, _esc: "", tese: f.tese ? "1" : "", s: f.s === "rec" ? "" : f.s });
       const tk = ++tokenIs;
       const c = Busca.compilar(f.q); termos = c.termos;
       filtrando = !!(f.q.trim() || f.a || f.org || f.rl || f.tese);
-      const ordem = f.s === "rel" && c.vazio ? "rec" : f.s;
+      const ordem = c.vazio ? (f.s === "rel" ? "rec" : f.s) : ordB(f);
       porEdicao = ordem !== "rel";
       if (!filtrando) {
         // Navegação: as edições vêm do índice e as notas só são lidas quando a edição é aberta.
@@ -6493,7 +6554,7 @@
       ca = contarMat(base, (x) => x.ar, (x) => x.sa);
       lista = base.filter((x) => casaMat(f.a, x.ar, x.sa));
       const porId = (a, b) => b.n - a.n || +a.id.split("-")[1] - +b.id.split("-")[1];
-      if (ordem === "rel") lista.sort((a, b) => c.pontua(b._n, b._n) - c.pontua(a._n, a._n) || porId(a, b));
+      if (ordem === "rel") { const pr = porRelev(f.q, CAMPOS_INF); lista.sort((a, b) => pr(a, b) || porId(a, b)); }
       else lista.sort(ordem === "ant" ? (a, b) => -porId(a, b) : porId);
       notasDe = new Map(); lista.forEach((x) => { if (!notasDe.has(x.n)) notasDe.set(x.n, []); notasDe.get(x.n).push(x); });
       edsLista = [...notasDe.keys()];
@@ -6516,7 +6577,7 @@
         opcoes: () => [{ v: "", t: "Todos os relatores" }, ...Object.keys(cr).concat(listaV(f.rl).filter((r) => !cr[r])).sort((a, b) => norm(nomeMin(a)).localeCompare(norm(nomeMin(b)))).map((r) => ({ v: r, t: r, n: cr[r] || 0 }))],
         nota: "O relator aparece na linha de fechamento de cada julgado do Informativo. Em edições antigas, pode faltar." },
       { rot: "Só com tese", tipo: "toggle", get: () => f.tese, set: (v) => (f.tese = v), dica: "Mostra apenas os julgados em que o Informativo registra a tese fixada (edições a partir de 2021)." },
-      defOrdem(() => f.s, (v) => (f.s = v), [{ v: "rec", t: "Edição mais recente" }, { v: "ant", t: "Edição mais antiga" }, { v: "rel", t: "Mais aderentes à busca" }]),
+      defOrdem(() => ordB(f), (v) => { f.s = v; f._esc = true; }, [{ v: "rec", t: "Edição mais recente" }, { v: "ant", t: "Edição mais antiga" }, { v: "rel", t: "Mais aderentes à busca" }]),
     ], aplicar);
     $("#is-q").addEventListener("input", debounce(aplicar, 200));
     $("#is-lista").addEventListener("click", async (e) => {
@@ -6571,7 +6632,7 @@
     };
     const aplicar = () => {
       f.q = $("#rp-q").value;
-      gravarHash("repetitivos", { ...f, tipo: soSTF || f.tipo === TIPO0 ? "" : f.tipo || "todos", s: f.s === "mov" ? "" : f.s });
+      gravarHash("repetitivos", { ...f, _esc: "", tipo: soSTF || f.tipo === TIPO0 ? "" : f.tipo || "todos", s: f.s === "mov" ? "" : f.s });
       const qT = f.q.trim().replace(/^(tema|controv[eé]rsia|iac)\s*/i, "").replace(/\s*\/?\s*(stj|stf|rg)$/i, "").replace(/\./g, ""); const numero = /^\d+$/.test(qT) ? +qT : null;
       // "tema 1000" só traz temas; "iac 5", só o IAC. Com o número puro, os temas vêm primeiro.
       const pre = numero != null ? norm(f.q).trim().match(/^(tema|controversia|iac)/)?.[1] : "", tpQ = { tema: ["Tema", "RG"], controversia: ["Controvérsia"], iac: ["IAC"] }[pre];
@@ -6585,7 +6646,7 @@
       lista = b2.filter((x) => temV(f.sit, x._g));
       // Nos temas de repercussão geral, a "afetação" é o reconhecimento da repercussão geral e o julgamento, a fixação da tese.
       const porData = (k, k2) => (a, b) => (b[k] || b[k2] || "").localeCompare(a[k] || a[k2] || "") || b.n - a.n;
-      lista.sort({ num: (a, b) => b.n - a.n, numc: (a, b) => a.n - b.n, afet: porData("afet", "rgd"), julg: porData("julg", "dtese") }[f.s] || porData("_mov"));
+      lista.sort({ num: (a, b) => b.n - a.n, numc: (a, b) => a.n - b.n, afet: porData("afet", "rgd"), julg: porData("julg", "dtese"), rel: porRelev(f.q, CAMPOS_TEMA) }[c.vazio ? (f.s === "rel" ? "mov" : f.s) : ordB(f, "mov")] || porData("_mov"));
       if (numero != null) { const od = (x) => (x.tp === "Tema" ? 0 : x.tp === "RG" ? 1 : 2); lista.sort((a, b) => od(a) - od(b)); }
       $("#rp-info").innerHTML = `<b>${fmtInt(lista.length)}</b> ${plu(lista.length, soSTF ? "tema" : "precedente")} ${f.rel ? `${soSTF ? "com relatoria de" : "com manifestação de"} ${esc(listaV(f.rel).join(", "))} <button type="button" class="link-acao" id="rp-rel-x">${ico("x")} tirar</button> ` : ""}${explicacaoHTML(c)}`;
       $("#rp-rel-x")?.addEventListener("click", () => { f.rel = ""; aplicar(); });
@@ -6607,7 +6668,7 @@
       { rot: "Origem", tipo: "varios", busca: "Buscar UF", get: () => f.uf, set: (v) => (f.uf = v), titulo: "UF de origem dos processos", nota: "Estado de onde vieram os processos vinculados ao tema (leading cases e demais recursos). Só para os precedentes do STJ.", opcoes: () => [{ v: "", t: "Qualquer origem" }, ...todasUF.map((u) => ({ v: u, t: u }))] },
       { rot: "Em pauta", tipo: "toggle", get: () => f.pauta, set: (v) => (f.pauta = v), dica: "Só temas com processo incluído nas próximas sessões de julgamento do STJ." },
       { rot: "Com suspensão", tipo: "toggle", get: () => f.susp, set: (v) => (f.susp = v), dica: "Só temas em que o STJ determinou a suspensão dos processos sobre a questão." }]),
-      defOrdem(() => f.s, (v) => (f.s = v), [{ v: "mov", t: "Última movimentação" }, { v: "afet", t: soSTF ? "Repercussão geral mais recente" : ambos() ? "Afetação ou repercussão geral mais recente" : "Afetação mais recente" }, { v: "julg", t: soSTF ? "Tese mais recente" : "Julgamento mais recente" }, { v: "num", t: "Número (maior primeiro)" }, { v: "numc", t: "Número (menor primeiro)" }]),
+      defOrdem(() => ordB(f, "mov"), (v) => { f.s = v; f._esc = true; }, [{ v: "mov", t: "Última movimentação" }, { v: "rel", t: "Mais aderentes à busca" }, { v: "afet", t: soSTF ? "Repercussão geral mais recente" : ambos() ? "Afetação ou repercussão geral mais recente" : "Afetação mais recente" }, { v: "julg", t: soSTF ? "Tese mais recente" : "Julgamento mais recente" }, { v: "num", t: "Número (maior primeiro)" }, { v: "numc", t: "Número (menor primeiro)" }]),
     ], aplicar);
     $("#rp-q").addEventListener("input", debounce(aplicar, 200));
     $("#rp-link").addEventListener("click", () => copiar(location.href, "Link copiado."));
@@ -7114,14 +7175,15 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.25f";
+  const VERSAO = "2026.12.25g";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
       "As fichas voltaram a abrir da direita para a esquerda.",
       "Exemplos também nos temas ainda sem tese, com o que será definido.",
       "Botão “Entenda” nos Informativos do STJ e do STF, na Seleção automática e no Resumo da semana: o julgado em palavras simples, com um exemplo.",
-      "Julgados paradigmáticos: textos mais completos, com o caso concreto, exemplos, contas e quadros de antes e depois.",
+      "Julgados paradigmáticos: histórias com mais contexto: o que é, de onde veio, quem era a favor, quem era contra e o que mudou.",
+      "Buscas: o que mais combina com o que você digitou aparece primeiro. Temas e julgados também são achados pelo nome popular, como “tese do século”.",
       "Julgados paradigmáticos: 116 histórias, agora também do STF, com fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
       "Na leitura de um julgado, “Todos os julgados” e as setas de anterior e próximo ficam sempre no alto da tela.",
       "Inteiro teor: os acórdãos publicados antes de 25/9/2000 agora abrem no STJ.",
@@ -7256,7 +7318,7 @@
   // ==================================================== JULGADOS PARADIGMÁTICOS
   // Reportagens sobre julgados marcantes (casos.json): capa com busca, filtros e cartões; a história inteira em #casos?c=id.
   const casos = () => (D.casosP = D.casosP || fetch(`casos.json?v=${VERSAO}`).then((r) => { if (!r.ok) throw new Error("As histórias não puderam ser carregadas."); return r.json(); }).then((d) => {
-    for (const x of d.casos) { x.trib = x.trib || ["stj"]; x.min = Math.max(1, Math.ceil(x.corpo.filter((b) => b[0] !== "foto").flat().join(" ").split(/\s+/).length / 200)); x._n = norm([x.tit, x.sub, x.chapeu, x.busca, ...x.corpo.flat(), ...x.tempo.flat()].join(" ").replace(/\[\[\w+:[^|]+\|([^\]]+)\]\]/g, "$1").replace(/(\d)\.(?=\d{3})/g, "$1$&")); }
+    for (const x of d.casos) { x.trib = x.trib || ["stj"]; x.min = Math.max(1, Math.ceil(x.corpo.filter((b) => b[0] !== "foto").flat().join(" ").split(/\s+/).length / 200)); x._n = norm([x.tit, x.sub, x.chapeu, x.busca, ...x.corpo.flat(), ...x.tempo.flat()].join(" ").replace(/\[\[\w+:[^|]+\|([^\]]+)\]\]/g, "$1")); }
     return d;
   }).catch((e) => { D.casosP = null; throw e; }));
   const OLHAR = { soc: "Social", eco: "Econômico", jur: "Jurídico" };
@@ -7276,6 +7338,22 @@
     ex: (t, ...ps) => `<div class="exemplo caso-ex"><b>${esc(t)}</b>${ps.map((x) => `<p>${textoCaso(x)}</p>`).join("")}</div>`,
     tab: (t, cab, ls) => `<div class="caso-tab"><table><caption>${esc(t)}</caption><thead><tr>${cab.map((x) => `<th scope="col">${esc(x)}</th>`).join("")}</tr></thead><tbody>${ls.map(([a, ...r]) => `<tr><th scope="row">${esc(a)}</th>${r.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`,
   };
+  // Busca das histórias: título e nome popular primeiro; sem resultado exato, aceita parte das palavras e corrige a digitação.
+  function acharCasos(cs, q) {
+    if (!q.trim()) return { base: cs, rel: () => 0 };
+    const limpo = q.replace(/(\d)\.(?=\d{3})/g, "$1"), op = /["()$*=]|(^|\s)-\S|\s(E|OU|NÃO|NAO|adj\d*|prox\d*)\s/.test(q), bs = Busca.compilar(limpo);
+    let r = Relev.compilar(limpo, CAMPOS_CASO), base = cs.filter((x) => (op ? bs.testa(x._n) : r.cobertura(x) === 1 || bs.testa(x._n)));
+    if (!base.length && !op) base = cs.filter((x) => r.cobertura(x) >= 0.6);
+    if (!base.length && !op) {
+      const voc = D.vocCasos || (D.vocCasos = [...new Set(cs.flatMap((x) => x._n.split(/[^a-z0-9]+/)).filter((w) => w.length > 3))]), set = new Set(voc);
+      const novo = norm(limpo).split(/\s+/).map((w) => (w.length < 4 || set.has(w) ? w : maisProxima(w, voc) || w)).join(" ");
+      if (novo !== norm(limpo)) { r = Relev.compilar(novo, CAMPOS_CASO); base = cs.filter((x) => r.cobertura(x) === 1); }
+    }
+    const pt = new Map(base.map((x) => [x, r.pontos(x)])), topo = Math.max(0, ...pt.values());
+    // Com um resultado certeiro, saem as histórias que só mencionam os termos de passagem.
+    if (topo >= 500 && !op) base = base.filter((x) => pt.get(x) >= (/\S\s+\S/.test(q.trim()) ? 75 : 30));
+    return { base, rel: (a, b) => pt.get(b) - pt.get(a), pt };
+  }
   const cardCaso = (x, capa) => `<a class="caso-card${capa ? " capa" : ""}" href="#casos?c=${esc(x.id)}"><span class="caso-img"><img src="casos/${esc(x.foto.arq)}${capa ? "" : "-p"}.webp" alt="" loading="${capa ? "eager" : "lazy"}" decoding="async"></span><span class="caso-txt"><span class="caso-sel">${seloMat([x.ar])}<small>${rotTrib(x)} · ${esc(x.chapeu)}</small></span><strong>${esc(x.tit)}</strong><span>${esc(x.sub)}</span><em>${x.min} min de leitura</em></span></a>`;
   async function vCasos(main, p, mesma) {
     const d = await casos(), cs = d.casos, c = cs.find((x) => x.id === p.get("c"));
@@ -7290,11 +7368,12 @@
       main.innerHTML = `<div id="cs-f">${campoBusca("cs-q", "Assunto, processo ou fato. Ex.: plano de saúde", f.q)}<div class="fd-filtros filtros-lista" id="cs-pil"></div></div><div class="casos" id="cs-lista"></div>`;
       let ca = {}, cd = {}, ct = {};
       const aplicar = () => {
-        f.q = $("#cs-q").value; gravarHash("casos", { ...f, s: f.s === "rec" ? "" : f.s });
-        const q = Busca.compilar(f.q.replace(/(\d)\.(?=\d{3})/g, "$1")), base = cs.filter((x) => q.testa(x._n)), ds = f.d ? f.d.split("|") : [];
+        f.q = $("#cs-q").value; gravarHash("casos", { ...f, _esc: "", s: f.s === "rec" ? "" : f.s });
+        const { base, rel } = acharCasos(cs, f.q), ds = f.d ? f.d.split("|") : [];
         ca = {}; cd = {}; ct = {}; base.forEach((x) => { x.trib.forEach((k) => { ct[k] = (ct[k] || 0) + 1; }); ca[x.ar] = (ca[x.ar] || 0) + 1; x.fim.forEach((k) => { cd[k] = (cd[k] || 0) + 1; }); });
         const l = base.filter((x) => (!f.t || x.trib.includes(f.t)) && temV(f.a, x.ar) && (!ds.length || x.fim.some((k) => ds.includes(k))));
-        if (f.s !== "rec") l.sort((a, b) => (f.s === "ant" ? a.julg.localeCompare(b.julg) : b.julg.localeCompare(a.julg)));
+        const od = f.q.trim() ? ordB(f) : f.s === "rel" ? "rec" : f.s;
+        if (od === "rel") l.sort(rel); else if (od === "pub") l.sort((a, b) => cs.indexOf(a) - cs.indexOf(b)); else if (od !== "rec") l.sort((a, b) => (od === "ant" ? a.julg.localeCompare(b.julg) : b.julg.localeCompare(a.julg)));
         const solto = !f.q && !f.t && !f.a && !f.d && f.s === "rec";
         $("#cs-lista").innerHTML = l.length ? l.map((x, i) => cardCaso(x, solto && !i)).join("") : vazio("jornal", "Nenhuma história encontrada", "Revise os termos ou os filtros.");
       };
@@ -7302,7 +7381,7 @@
         { rot: "Tribunal", get: () => f.t, set: (v) => (f.t = v), opcoes: () => [{ v: "", t: "STJ e STF" }, { v: "stj", t: "STJ", n: ct.stj || 0 }, { v: "stf", t: "STF", n: ct.stf || 0 }] },
         { rot: "Matéria", tipo: "varios", vertical: true, get: () => f.a, set: (v) => (f.a = v), opcoes: () => [{ v: "", t: "Todas as matérias" }, ...Object.keys(AREAS).filter((a) => cs.some((x) => x.ar === a)).map((a) => ({ v: a, t: AREAS[a], n: ca[a] || 0, h: AREA_COR[a] }))] },
         { rot: "Desfecho", tipo: "varios", vertical: true, get: () => f.d, set: (v) => (f.d = v), opcoes: () => [{ v: "", t: "Todos" }, ...Object.entries(DESFECHO).map(([v, t]) => ({ v, t, n: cd[v] || 0 }))] },
-        defOrdem(() => f.s, (v) => (f.s = v), [{ v: "rec", t: "Publicadas por último" }, { v: "julg", t: "Julgamento mais recente" }, { v: "ant", t: "Julgamento mais antigo" }]),
+        defOrdem(() => ordB(f), (v) => { f.s = v; f._esc = true; }, [{ v: "rec", t: "Publicadas por último" }, { v: "rel", t: "Mais aderentes à busca" }, { v: "julg", t: "Julgamento mais recente" }, { v: "ant", t: "Julgamento mais antigo" }]),
       ], aplicar);
       $("#cs-q").addEventListener("input", debounce(aplicar, 200));
       aplicar();
