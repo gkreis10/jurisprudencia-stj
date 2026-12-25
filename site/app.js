@@ -7175,7 +7175,7 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.25g";
+  const VERSAO = "2026.12.25h";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
@@ -7184,7 +7184,7 @@
       "Botão “Entenda” nos Informativos do STJ e do STF, na Seleção automática e no Resumo da semana: o julgado em palavras simples, com um exemplo.",
       "Julgados paradigmáticos: histórias com mais contexto: o que é, de onde veio, quem era a favor, quem era contra e o que mudou.",
       "Buscas: o que mais combina com o que você digitou aparece primeiro. Temas e julgados também são achados pelo nome popular, como “tese do século”.",
-      "Julgados paradigmáticos: 116 histórias, agora também do STF, com fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
+      "Julgados paradigmáticos: 161 histórias do STJ e do STF, com o nome das empresas e das pessoas públicas envolvidas, fontes, fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
       "Na leitura de um julgado, “Todos os julgados” e as setas de anterior e próximo ficam sempre no alto da tela.",
       "Inteiro teor: os acórdãos publicados antes de 25/9/2000 agora abrem no STJ.",
       "Saíram os selos de resultado (“Provido”, “Não conhecido”) dos acórdãos; o filtro “Resultado” continua.",
