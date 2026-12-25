@@ -1340,7 +1340,7 @@
     const salvo = !!P.salvos[`a:${r.id}`];
     const motivos = (r.rz || []).filter((k) => MOTIVOS_CARTAO.includes(k)).slice(0, 1).map(seloMotivo).join("") || seloRep(r);
     const areas = seloMat(r.ar, r.sa);
-    const temCorpo = corpo.length > 0, aberta = temCorpo && viewAtual === "pesquisa" && !!P.acExpandido;
+    const temCorpo = corpo.length > 0, aberta = temCorpo && viewAtual === "pesquisa" && !!AC.exp;
     const dups = r._dup?.length ? `<p class="duplic" title="${esc(r._dup.map((d) => `${d.cl} ${fmtNumProc(d.n)}`).join(", "))}">+ ${r._dup.length} ${plu(r._dup.length, "processo")} com a mesma ementa</p>` : "";
     return `<li class="card item${aberta ? " em-aberta" : ""}" data-id="${esc(r.id)}">
       <div class="item-cab"><button type="button" class="item-tit item-abrir" data-a="abrir" title="Abrir o julgado completo">${esc(r.cl)} ${fmtNumProc(r.n)}</button>
@@ -1997,11 +1997,9 @@
 
   // Exemplos didáticos (exemplos.json): caso hipotético e o que o enunciado resolve nele. Chaves "s:7" e "t:Tema-929".
   // O terceiro item (1) marca o tema ainda sem tese: o texto diz o que será definido e deixa de aparecer quando a tese sai.
-  // Os quadrinhos ficam em quadrinhos.js, carregado junto com os textos dos exemplos.
-  const quadrinhos = () => (window.RadarQuadrinhos ? null : new Promise((ok) => { const s = document.createElement("script"); s.src = `quadrinhos.js?v=${VERSAO}`; s.onload = s.onerror = ok; document.head.append(s); }));
-  const exemplos = () => (D.exP = D.exP || Promise.all([...["exemplos", "figuras"].map((n) => fetch(`${n}.json?v=${VERSAO}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))), quadrinhos()]).then(([x, f]) => { D.ex = x; D.fig = f; return x; }));
+  const exemplos = () => (D.exP = D.exP || fetch(`exemplos.json?v=${VERSAO}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => (D.ex = x)));
   const exemploDe = (k, t) => { const x = D.ex?.[k]; return x && !(x[2] && t?.tese) ? x : null; };
-  const exemploHTML = (k, t) => { const x = exemploDe(k, t); if (!x || !window.RadarQuadrinhos) return ""; const rot = x[2] ? "O que será definido" : k[0] === "s" ? "O que a súmula diz" : k.startsWith("t:IAC") ? "O que o IAC diz" : "O que o tema diz"; return `<div class="exemplo"><b>Exemplo hipotético</b>${window.RadarQuadrinhos.montar(x, D.fig?.[k], rot)}</div>`; };
+  const exemploHTML = (k, t) => { const x = exemploDe(k, t); return x ? `<div class="exemplo"><b>Exemplo hipotético</b><p>${esc(x[0])}</p><p><strong>${x[2] ? "O que será definido" : k[0] === "s" ? "O que a súmula diz" : k.startsWith("t:IAC") ? "O que o IAC diz" : "O que o tema diz"}:</strong> ${esc(x[1])}</p></div>` : ""; };
   const exemploBloco = (k, t) => (exemploDe(k, t) ? `<div class="expansivel ex-exp"><div>${exemploHTML(k, t)}</div></div>` : "");
   const exemploBotao = (k, t) => (exemploDe(k, t) ? `<button type="button" class="link-acao" data-exemplo aria-expanded="false">${ico("exemplo")} Exemplo</button>` : "");
   document.addEventListener("click", (e) => {
@@ -2492,6 +2490,8 @@
       </ul><p class="nota">Cada linha mostra a data do evento, o tema e o que aconteceu; toque nela para abrir o tema. Os mesmos pontos colorem a linha do tempo dentro de cada tema.</p>`;
   const glossarioSTF = (...ks) => `<h3>Entenda os termos</h3><ul class="lista-ajuda">${ks.map((k) => `<li><b>${TERMOS_STF[k][0]}.</b> ${TERMOS_STF[k][1]}</li>`).join("")}</ul>`;
   const AJUDA_VIEW = {
+    casos: () => ajuda("Sobre os julgados paradigmáticos", `<p class="texto-serif">Cada história parte de um julgamento marcante do STJ e conta o que havia por trás: as pessoas, a economia e o Direito da época, a decisão e o que veio depois.</p>
+      <ul class="lista-ajuda"><li>Os textos são escritos por inteligência artificial a partir das fontes listadas ao final de cada um. Confira o acórdão antes de citar.</li><li>As partes não são identificadas pelo nome.</li><li>As fotos são reais, de uso livre, com autor e licença na legenda.</li><li>Nomes de processos, súmulas e temas abrem a ficha na lateral.</li></ul>`),
     painel: () => trib() === "stf" ? ajuda("O que é a Visão geral do STF", `
       <p class="texto-serif">Resumo do STF: as movimentações recentes dos temas de repercussão geral, os temas com mérito pendente e as súmulas vinculantes.</p>
       <ul class="lista-ajuda"><li>O campo de busca aceita assunto ou “tema 69” e leva à Repercussão geral.</li><li>Para trocar de tribunal, toque no nome do site, no alto do menu.</li><li>Cada bloco leva à página correspondente: Repercussão geral, Súmulas, Informativo e Composição.</li><li>Os destaques em cartões grandes passam sozinhos: notícias oficiais do STF, teses fixadas e temas em pauta. Use as setas ou os pontos para trocar de cartão; a barra no pé mostra quanto falta para o próximo. As fotos das notícias são as publicadas pelo Tribunal.</li><li>Os quatro quadros resumem o momento (movimentações dos últimos 30 dias, temas com mérito pendente, teses fixadas em 12 meses e composição) e abrem a lista correspondente logo abaixo.</li></ul>
@@ -4617,9 +4617,9 @@
       const pil = (d) => `<button type="button" class="fpill${d.tipo === "toggle" ? " toggle" : ""}${d.cls ? " " + d.cls : ""}" data-pil="${defs.indexOf(d)}" aria-pressed="${d.tipo === "toggle" ? !!d.get() : ativo(d)}"${d.tipo !== "toggle" ? ' aria-haspopup="dialog"' : ""}${d.dica ? ` title="${esc(d.dica)}"` : ""}${d.cls === "ordem" ? ` aria-label="Ordenar por: ${esc((ativo(d) || !d.rotAtual ? rotUm(d) : d.rotAtual()).replace("Ordenar: ", ""))}"` : ""}>${d.ico ? ico(d.ico) : ""}<span>${esc((d.tipo === "toggle" ? d.rot : ativo(d) || !d.rotAtual ? rotUm(d) : d.rotAtual()).replace(/^Ordenar: (.)/, (_, c) => c.toUpperCase()))}</span>${d.tipo !== "toggle" ? ico("seta") : ""}</button>`;
       const et = unico ? [] : etiquetas(), n = dentro.filter(ativo).length;
       raiz.classList.toggle("fl-barra", !unico);
-      raiz.innerHTML = (unico ? "" : `<button type="button" class="fl-btn" data-fl-abrir aria-haspopup="dialog">${ico("filtros")}Filtros${n ? `<b>${n}</b>` : ""}</button>`)
+      raiz.innerHTML = (unico ? "" : `<button type="button" class="fl-btn" data-fl-abrir aria-haspopup="dialog">${ico("filtros")}Filtros${n ? `<b>${n}</b>` : ""}</button>`) + (n ? `<button type="button" class="fl-btn fl-zera" data-fl-limpar>${ico("x")}Limpar filtros</button>` : "")
         + defs.filter((d) => unico || fora(d)).map(pil).join("")
-        + (et.length ? `<div class="fl-tags">${et.map((x) => `<button type="button" class="fl-tag${x.h != null ? " area" : ""}"${x.h != null ? ` style="--h:${x.h}"` : ""} data-fl-tag="${x.i}"${x.v != null ? ` data-v="${esc(x.v)}"` : ""} aria-label="Remover o filtro ${esc(x.t)}">${esc(x.t)}${ico("x")}</button>`).join("")}<button type="button" class="fl-limpar" data-fl-limpar>Limpar</button></div>` : "");
+        + (et.length ? `<div class="fl-tags">${et.map((x) => `<button type="button" class="fl-tag${x.h != null ? " area" : ""}"${x.h != null ? ` style="--h:${x.h}"` : ""} data-fl-tag="${x.i}"${x.v != null ? ` data-v="${esc(x.v)}"` : ""} aria-label="Remover o filtro ${esc(x.t)}">${esc(x.t)}${ico("x")}</button>`).join("")}</div>` : "");
       if (foco) raiz.querySelector("[data-fl-abrir]")?.focus({ preventScroll: true });
     }
 
@@ -4786,8 +4786,12 @@
   function campoBusca(id, ph, valor = "") {
     // No celular o texto de ajuda não cabe no campo: fica só a parte principal (o texto completo vai no rótulo).
     const curto = matchMedia("(max-width: 700px)").matches ? ph.split(/\s+(?:Ex\.:|·)/)[0].replace(/\.$/, "").replace("número do processo", "nº do processo") : ph;
-    return `<div class="campo-busca">${ico("pesquisa")}<input id="${id}" type="search" placeholder='${esc(curto)}'${curto !== ph ? ` aria-label='${esc(ph)}'` : ""} value="${esc(valor)}" autocomplete="off" spellcheck="false"></div>`;
+    return `<div class="campo-busca">${ico("pesquisa")}<input id="${id}" type="search" placeholder='${esc(curto)}'${curto !== ph ? ` aria-label='${esc(ph)}'` : ""} value="${esc(valor)}" autocomplete="off" spellcheck="false"><button type="button" class="campo-x" data-campo-x>Limpar</button></div>`;
   }
+  document.addEventListener("click", (e) => {
+    const i = e.target.closest("[data-campo-x]")?.closest(".campo-busca")?.querySelector("input"); if (!i) return;
+    i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("search", { bubbles: true })); i.focus();
+  });
   const abasDestaques = (aba) => `<div class="segmentos" role="tablist" style="margin-bottom:14px">
       <button type="button" role="tab" data-ds-aba="" aria-selected="${aba !== "auto"}">Informativo do STJ</button>
       <button type="button" role="tab" data-ds-aba="auto" aria-selected="${aba === "auto"}">Seleção automática</button></div>`;
@@ -5097,12 +5101,12 @@
   }
 
   // ============================================================= PESQUISA
-  // Pesquisa: alterna entre ementas resumidas e inteiras em todos os cartões (a escolha fica guardada).
+  // Pesquisa: as ementas abrem sempre reduzidas; o botão expande ou reduz todas de uma vez.
   document.addEventListener("click", (e) => {
     const b = e.target.closest("#ac-exp"); if (!b) return;
-    P.acExpandido = !P.acExpandido || undefined; salvarP();
-    $$("#view .lista > .item").forEach((li) => abrirEmentaCard(li, !!P.acExpandido));
-    b.setAttribute("aria-pressed", String(!!P.acExpandido)); b.textContent = P.acExpandido ? "Reduzir ementas" : "Expandir ementas";
+    AC.exp = !AC.exp;
+    $$("#view .lista > .item").forEach((li) => abrirEmentaCard(li, AC.exp));
+    b.setAttribute("aria-pressed", String(AC.exp)); b.textContent = AC.exp ? "Reduzir ementas" : "Expandir ementas";
   });
   async function vPesquisa(main, p, mesma) {
     // Lista completa de relatores e classes (com os totais do acervo), carregada em segundo plano.
@@ -5119,7 +5123,7 @@
           <div class="fd-filtros filtros-lista" id="ac-pil"></div>
         </div>
         <div class="barra-res"><p id="ac-info" aria-live="polite"></p><div class="progresso" id="ac-prog" hidden><i></i></div>
-          <button type="button" class="btn btn-fant btn-peq" id="ac-exp" aria-pressed="${!!P.acExpandido}">${P.acExpandido ? "Reduzir ementas" : "Expandir ementas"}</button>
+          <button type="button" class="btn btn-fant btn-peq" id="ac-exp" aria-pressed="${!!AC.exp}">${AC.exp ? "Reduzir ementas" : "Expandir ementas"}</button>
           <button type="button" class="btn btn-fant btn-peq" id="ac-link">${ico("link")} Copiar link</button></div>
         ${coberturaHTML() ? `<p class="cobertura" id="ac-cob">${coberturaHTML()}</p>` : ""}
         <div id="ac-mono-stj"></div>
@@ -7070,14 +7074,15 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.25b";
+  const VERSAO = "2026.12.25c";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
       "As fichas voltaram a abrir da direita para a esquerda.",
       "Exemplos também nos temas ainda sem tese, com o que será definido.",
-      "Exemplos em quadrinhos em todas as súmulas, temas e IACs, com o que o enunciado diz em destaque.",
-      "Julgados paradigmáticos: a história por trás das decisões marcantes. A primeira é a da Súmula 308.",
+      "Julgados paradigmáticos: a história por trás de sete decisões marcantes, com fotos, linha do tempo, busca e filtros.",
+      "Exemplos só em texto, com nomes ou cargos das pessoas.",
+      "Botões “Limpar filtros” e “Limpar” nas buscas; ementas sempre reduzidas ao abrir os Acórdãos; páginas mais largas em telas grandes.",
     ]],
     ["2026-12-24", [
       "Atualize-se: a Edição do dia reúne as 10 novidades mais importantes, com índice, tempo de leitura e fim. As demais continuam em “Todas”.",
@@ -7204,33 +7209,63 @@
     ]],
   ];
   // ==================================================== JULGADOS PARADIGMÁTICOS
-  // Reportagens sobre julgados marcantes (casos.json): capa com os cartões e a história inteira em #casos?c=id.
-  const casos = () => (D.casosP = D.casosP || fetch(`casos.json?v=${VERSAO}`).then((r) => { if (!r.ok) throw new Error("As histórias não puderam ser carregadas."); return r.json(); }).catch((e) => { D.casosP = null; throw e; }));
+  // Reportagens sobre julgados marcantes (casos.json): capa com busca, filtros e cartões; a história inteira em #casos?c=id.
+  const casos = () => (D.casosP = D.casosP || fetch(`casos.json?v=${VERSAO}`).then((r) => { if (!r.ok) throw new Error("As histórias não puderam ser carregadas."); return r.json(); }).then((d) => {
+    for (const x of d.casos) x._n = norm([x.tit, x.sub, x.chapeu, x.busca, ...x.corpo.flat(), ...x.tempo.flat()].join(" ").replace(/\[\[\w+:[^|]+\|([^\]]+)\]\]/g, "$1").replace(/(\d)\.(?=\d{3})/g, "$1$&"));
+    return d;
+  }).catch((e) => { D.casosP = null; throw e; }));
   const OLHAR = { soc: "Social", eco: "Econômico", jur: "Jurídico" };
-  // [[q:187940|REsp 187.940/SP]] vira link para o processo na Pesquisa.
-  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[q:(\d+)\|([^\]]+)\]\]/g, '<a href="#pesquisa?q=$1">$2</a>').replace(/\bSúmula (\d{1,3})\b/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
+  const DESFECHO = { sum: "Virou súmula", lei: "Depois veio lei ou norma", stf: "Chegou ao STF", ref: "Segue como referência" };
+  // [[ac:chave|REsp 187.940/SP]] abre o acórdão na lateral; "Súmula N" e "Tema N", as fichas.
+  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[ac:(\w+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-ac="$1" title="Abrir o acórdão">$2</button>').replace(/\bSúmula (\d{1,3})\b(?!\/STF| do STF)/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
+  const fotoCaso = (f, cls = "") => `<figure class="caso-foto${cls}${f.alt > f.larg ? " alta" : ""}"><img src="casos/${esc(f.arq)}.webp" alt="${esc(f.leg)}" width="${f.larg}" height="${f.alt}" decoding="async"${cls ? "" : ' loading="lazy"'}><figcaption>${esc(f.leg)} <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.cred)}</a></figcaption></figure>`;
   const BLOCO_CASO = {
     p: (t) => `<p>${textoCaso(t)}</p>`,
     h: (t) => `<h3>${esc(t)}</h3>`,
     cita: (t, f) => `<blockquote><p>${esc(t)}</p><cite>${esc(f)}</cite></blockquote>`,
     sum: (n, t) => `<div class="caso-sum"><b>Súmula ${esc(n)} do STJ</b><p>${esc(t)}</p><button type="button" class="link-acao" data-caso-sum="${esc(n)}">Abrir a súmula ${ico("seta")}</button></div>`,
+    foto: (f) => fotoCaso(f),
   };
+  const cardCaso = (x, capa) => `<a class="caso-card${capa ? " capa" : ""}" href="#casos?c=${esc(x.id)}"><span class="caso-img"><img src="casos/${esc(x.foto.arq)}${capa ? "" : "-p"}.webp" alt="" loading="${capa ? "eager" : "lazy"}" decoding="async"></span><span class="caso-txt"><span class="caso-sel">${seloMat([x.ar])}<small>${esc(x.chapeu)}</small></span><strong>${esc(x.tit)}</strong><span>${esc(x.sub)}</span><em>${x.min} min de leitura</em></span></a>`;
   async function vCasos(main, p, mesma) {
-    const cs = await casos(), c = cs.find((x) => x.id === p.get("c"));
+    const d = await casos(), cs = d.casos, c = cs.find((x) => x.id === p.get("c"));
     if (viewAtual !== "casos") return;
-    main.onclick = (e) => { const b = e.target.closest("[data-caso-sum]"); if (b) abrirSumula(+b.dataset.casoSum); };
+    main.onclick = (e) => {
+      let b; if ((b = e.target.closest("[data-caso-sum]"))) return abrirSumula(+b.dataset.casoSum);
+      if ((b = e.target.closest("[data-caso-ac]")) && d.refs[b.dataset.casoAc]) abrirAcordao(d.refs[b.dataset.casoAc]);
+    };
     if (!c) {
-      main.innerHTML = `<div class="casos">${cs.map((x, i) => `<a class="caso-card${i ? "" : " capa"}" href="#casos?c=${esc(x.id)}"><span class="caso-img">${x.img}</span><span class="caso-txt"><small>${esc(x.chapeu)}</small><strong>${esc(x.tit)}</strong><span>${esc(x.sub)}</span><em>${x.min} min de leitura</em></span></a>`).join("")}</div>`;
+      const f = { q: p.get("q") || "", a: p.get("a") || "", d: p.get("d") || "", s: p.get("s") || "rec" };
+      main.innerHTML = `<div id="cs-f">${campoBusca("cs-q", "Assunto, processo ou fato. Ex.: plano de saúde", f.q)}<div class="fd-filtros filtros-lista" id="cs-pil"></div></div><div class="casos" id="cs-lista"></div>`;
+      let ca = {}, cd = {};
+      const aplicar = () => {
+        f.q = $("#cs-q").value; gravarHash("casos", { ...f, s: f.s === "rec" ? "" : f.s });
+        const q = Busca.compilar(f.q.replace(/(\d)\.(?=\d{3})/g, "$1")), base = cs.filter((x) => q.testa(x._n)), ds = f.d ? f.d.split("|") : [];
+        ca = {}; cd = {}; base.forEach((x) => { ca[x.ar] = (ca[x.ar] || 0) + 1; x.fim.forEach((k) => { cd[k] = (cd[k] || 0) + 1; }); });
+        const l = base.filter((x) => temV(f.a, x.ar) && (!ds.length || x.fim.some((k) => ds.includes(k))));
+        if (f.s !== "rec") l.sort((a, b) => (f.s === "ant" ? a.julg.localeCompare(b.julg) : b.julg.localeCompare(a.julg)));
+        const solto = !f.q && !f.a && !f.d && f.s === "rec";
+        $("#cs-lista").innerHTML = l.length ? l.map((x, i) => cardCaso(x, solto && !i)).join("") : vazio("jornal", "Nenhuma história encontrada", "Revise os termos ou os filtros.");
+      };
+      pilulas($("#cs-pil"), [
+        { rot: "Matéria", tipo: "varios", vertical: true, get: () => f.a, set: (v) => (f.a = v), opcoes: () => [{ v: "", t: "Todas as matérias" }, ...Object.keys(AREAS).filter((a) => cs.some((x) => x.ar === a)).map((a) => ({ v: a, t: AREAS[a], n: ca[a] || 0, h: AREA_COR[a] }))] },
+        { rot: "Desfecho", tipo: "varios", vertical: true, get: () => f.d, set: (v) => (f.d = v), opcoes: () => [{ v: "", t: "Todos" }, ...Object.entries(DESFECHO).map(([v, t]) => ({ v, t, n: cd[v] || 0 }))] },
+        defOrdem(() => f.s, (v) => (f.s = v), [{ v: "rec", t: "Publicadas por último" }, { v: "julg", t: "Julgamento mais recente" }, { v: "ant", t: "Julgamento mais antigo" }]),
+      ], aplicar);
+      $("#cs-q").addEventListener("input", debounce(aplicar, 200));
+      aplicar();
       return;
     }
     document.title = `${c.tit} · ${TRIBS[trib()].rot}`;
+    const i = cs.indexOf(c), outros = [...cs.slice(i + 1), ...cs.slice(0, i)].slice(0, 3);
     main.innerHTML = `<article class="caso">
         <a class="link-acao caso-volta" href="#casos">${ico("seta")} Todos os julgados</a>
-        <header><small>${esc(c.chapeu)}</small><h2>${esc(c.tit)}</h2><p>${esc(c.sub)}</p><span class="caso-meta">${fmtData(c.data)} · ${c.min} min de leitura</span></header>
-        <div class="caso-img">${c.img}</div>
+        <header><span class="caso-sel">${seloMat([c.ar])}<small>${esc(c.chapeu)}</small></span><h2>${esc(c.tit)}</h2><p>${esc(c.sub)}</p><span class="caso-meta">${fmtData(c.data)} · ${c.min} min de leitura</span></header>
+        ${fotoCaso(c.foto, " capa")}
         <div class="caso-cols"><div class="caso-corpo">${c.corpo.map(([tp, ...a]) => BLOCO_CASO[tp](...a)).join("")}
             <details class="caso-fontes"><summary>Fontes</summary><ul>${c.fontes.map(([t, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join("")}</ul></details></div>
           <aside class="caso-tempo" aria-label="Linha do tempo"><h3>Linha do tempo</h3><ol>${c.tempo.map(([a, o, t]) => `<li class="${o}"><b>${esc(a)}</b><i>${OLHAR[o]}</i><span>${esc(t)}</span></li>`).join("")}</ol></aside></div>
+        ${outros.length ? `<section class="caso-mais"><h3>Outras histórias</h3><div class="casos">${outros.map((x) => cardCaso(x)).join("")}</div></section>` : ""}
       </article>`;
     if (mesma && !ROLAGEM.get(location.hash)) window.scrollTo({ top: 0 });
   }
