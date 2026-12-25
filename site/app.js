@@ -7114,13 +7114,14 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.25e";
+  const VERSAO = "2026.12.25f";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
       "As fichas voltaram a abrir da direita para a esquerda.",
       "Exemplos também nos temas ainda sem tese, com o que será definido.",
       "Botão “Entenda” nos Informativos do STJ e do STF, na Seleção automática e no Resumo da semana: o julgado em palavras simples, com um exemplo.",
+      "Julgados paradigmáticos: textos mais completos, com o caso concreto, exemplos, contas e quadros de antes e depois.",
       "Julgados paradigmáticos: 116 histórias, agora também do STF, com fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
       "Na leitura de um julgado, “Todos os julgados” e as setas de anterior e próximo ficam sempre no alto da tela.",
       "Inteiro teor: os acórdãos publicados antes de 25/9/2000 agora abrem no STJ.",
@@ -7271,6 +7272,9 @@
     tese: (rot, t) => `<div class="caso-sum"><b>${textoCaso(rot)}</b><p>${esc(t)}</p></div>`,
     sum: (n, t) => `<div class="caso-sum"><b>Súmula ${esc(n)} do STJ</b><p>${esc(t)}</p><button type="button" class="link-acao" data-caso-sum="${esc(n)}">Abrir a súmula ${ico("seta")}</button></div>`,
     foto: (f) => fotoCaso(f),
+    // Exemplo (caso hipotético ou conta) e quadro comparativo, como "antes e depois".
+    ex: (t, ...ps) => `<div class="exemplo caso-ex"><b>${esc(t)}</b>${ps.map((x) => `<p>${textoCaso(x)}</p>`).join("")}</div>`,
+    tab: (t, cab, ls) => `<div class="caso-tab"><table><caption>${esc(t)}</caption><thead><tr>${cab.map((x) => `<th scope="col">${esc(x)}</th>`).join("")}</tr></thead><tbody>${ls.map(([a, ...r]) => `<tr><th scope="row">${esc(a)}</th>${r.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`,
   };
   const cardCaso = (x, capa) => `<a class="caso-card${capa ? " capa" : ""}" href="#casos?c=${esc(x.id)}"><span class="caso-img"><img src="casos/${esc(x.foto.arq)}${capa ? "" : "-p"}.webp" alt="" loading="${capa ? "eager" : "lazy"}" decoding="async"></span><span class="caso-txt"><span class="caso-sel">${seloMat([x.ar])}<small>${rotTrib(x)} · ${esc(x.chapeu)}</small></span><strong>${esc(x.tit)}</strong><span>${esc(x.sub)}</span><em>${x.min} min de leitura</em></span></a>`;
   async function vCasos(main, p, mesma) {
