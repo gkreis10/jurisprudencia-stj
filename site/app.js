@@ -77,6 +77,7 @@
     seta: "<path d=\"m9 18 6-6-6-6\" />",
     alerta: "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /><path d=\"M12 9v4\" /><path d=\"M12 17h.01\" />",
     exemplo: "<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\" /><path d=\"M9 18h6\" /><path d=\"M10 22h4\" />",
+    jornal: "<path d=\"M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2\" /><path d=\"M18 14h-8\" /><path d=\"M15 18h-5\" /><path d=\"M10 6h8v4h-8V6Z\" />",
     raio: "<path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\" />",
     arquivo: "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /><path d=\"M14 2v4a2 2 0 0 0 2 2h4\" />",
     semana: "<rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /><path d=\"M16 2v4\" /><path d=\"M3 10h18\" /><path d=\"M8 2v4\" /><path d=\"M17 14h-6\" /><path d=\"M13 18H7\" /><path d=\"M7 14h.01\" /><path d=\"M17 18h.01\" />",
@@ -1783,7 +1784,6 @@
     const g = $("#gaveta"), v = $("#veu");
     if (g.hidden) return;
     PILHA_G.length = 0;
-    pararSom();
     g.classList.remove("vis"); v.classList.remove("vis");
     setTimeout(() => { g.hidden = true; v.hidden = true; }, 220);
     document.body.style.overflow = "";
@@ -1997,81 +1997,11 @@
 
   // Exemplos didáticos (exemplos.json): caso hipotético e o que o enunciado resolve nele. Chaves "s:7" e "t:Tema-929".
   // O terceiro item (1) marca o tema ainda sem tese: o texto diz o que será definido e deixa de aparecer quando a tese sai.
-  const exemplos = () => (D.exP = D.exP || Promise.all(["exemplos", "figuras"].map((n) => fetch(`${n}.json?v=${VERSAO}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})))).then(([x, f]) => { D.ex = x; D.fig = f; return x; }));
-  // Quadrinhos dos exemplos (figuras.json): cada quadro traz uma ou duas figuras, a ligação entre elas e uma legenda.
-  const _cab = (cabelo, roupa, pele = "#efc4a2") => '<circle cx="32" cy="22" r="10.5" fill="' + pele + '"/>' + cabelo + '<path d="M12 58c0-13 8.5-20 20-20s20 7 20 20z" fill="' + roupa + '"/>';
-  const _jan = (x, y, n, l, c = "#dbe7ff") => Array.from({ length: n * l }, (_, i) => '<rect x="' + (x + (i % n) * 9) + '" y="' + (y + Math.floor(i / n) * 9) + '" width="5.5" height="5.5" rx="1" fill="' + c + '"/>').join("");
-  const PECAS = {
-    homem: () => _cab('<path d="M21 21c0-9 5-12.5 11-12.500S43 12 43 21c-3-.5-5-2-6.5-4.500C33 19 27 20.5 21 21z" fill="#4a382c"/>', "#4a7df0"),
-    mulher: () => '<path d="M19 40V22C19 12 25 8 32 8s13 4 13 14v18z" fill="#7a4a2e"/>' + _cab('<path d="M21.5 21c0-8 5-11 10.5-11s10.5 3 10.5 11c-4 0-7-2-9-5-2 3-6 5-12 5z" fill="#7a4a2e"/>', "#e0719a"),
-    idoso: () => _cab('<path d="M21.5 20c0-7 4-10.5 10.5-10.500S42.5 13 42.5 20l-2-3.500H23.500z" fill="#c9ced6"/><path d="M26.5 27.500c2-1.8 9-1.8 11 0-2 1.6-9 1.6-11 0z" fill="#c9ced6"/>', "#7c8aa5"),
-    idosa: () => '<circle cx="32" cy="9.5" r="5" fill="#c9ced6"/>' + _cab('<path d="M20.5 24c-1-10 5-14 11.5-14s12.5 4 11.5 14c-2-5-6-7.5-11.5-7.500S22.5 19 20.5 24z" fill="#c9ced6"/><circle cx="28" cy="23" r="3" fill="none" stroke="#6d5a4c" stroke-width="1.3"/><circle cx="36" cy="23" r="3" fill="none" stroke="#6d5a4c" stroke-width="1.3"/>', "#9a7bd1"),
-    crianca: () => '<g transform="translate(6.4 13) scale(.8)">' + _cab('<path d="M21 21c0-9 5-12 11-12s11 3 11 12c-6 0-9-1-12-4-2 2-6 4-10 4z" fill="#8a5a34"/>', "#f2b544") + '</g>',
-    familia: () => '<g transform="translate(-6 2) scale(.72)">' + _cab('<path d="M21 21c0-9 5-12.5 11-12.500S43 12 43 21c-3-.5-5-2-6.5-4.500C33 19 27 20.5 21 21z" fill="#4a382c"/>', "#4a7df0") + '</g><g transform="translate(24 2) scale(.72)"><path d="M19 40V22C19 12 25 8 32 8s13 4 13 14v18z" fill="#7a4a2e"/>' + _cab("", "#e0719a") + '</g><g transform="translate(16.5 27) scale(.5)">' + _cab('<path d="M21 21c0-9 5-12 11-12s11 3 11 12c-6 0-9-1-12-4-2 2-6 4-10 4z" fill="#8a5a34"/>', "#f2b544") + '</g>',
-    golpista: () => _cab('<path d="M19 20c0-9 6-13 13-13s13 4 13 13z" fill="#3c4658"/><rect x="21" y="19.5" width="22" height="6.5" rx="3" fill="#20293a"/><circle cx="28" cy="22.8" r="1.5" fill="#fff"/><circle cx="36" cy="22.8" r="1.5" fill="#fff"/>', "#56627a"),
-    medico: () => _cab('<path d="M21 21c0-9 5-12.5 11-12.500S43 12 43 21c-3-.5-5-2-6.5-4.500C33 19 27 20.5 21 21z" fill="#3d3a3a"/>', "#f4f7fb") + '<path d="M27 39l5 7 5-7" fill="none" stroke="#5aa6d8" stroke-width="2.6"/><path d="M44 47v7M40.5 50.500h7" stroke="#e5484d" stroke-width="2.4"/>',
-    banco: () => '<path d="M8 25 32 10l24 15z" fill="#4a7df0"/><rect x="10" y="25" width="44" height="5" fill="#2f5cc7"/><g fill="#8fb0ff"><rect x="14" y="32" width="6" height="16"/><rect x="25" y="32" width="6" height="16"/><rect x="36" y="32" width="6" height="16"/><rect x="46" y="32" width="4" height="16"/></g><rect x="8" y="49" width="48" height="6" rx="1" fill="#2f5cc7"/><circle cx="32" cy="19.5" r="3" fill="#ffd873"/>',
-    predio: () => '<rect x="16" y="8" width="32" height="48" rx="2" fill="#7c93c4"/>' + _jan(21, 14, 3, 3) + '<rect x="28" y="44" width="8" height="12" fill="#3f5486"/>',
-    obra: () => '<rect x="10" y="22" width="28" height="34" rx="2" fill="#c98d4f"/>' + _jan(14.5, 28, 2, 2, "#ffe9cf") + '<path d="M46 56V10M30 14h28M46 10l-12 4M54 14v10" stroke="#e0a21a" stroke-width="3" fill="none"/><rect x="50.5" y="24" width="7" height="6" fill="#8a97ad"/>',
-    casa: () => '<path d="M6 32 32 11l26 21z" fill="#d9694a"/><rect x="13" y="31" width="38" height="25" fill="#f3dcc0"/><rect x="27" y="40" width="10" height="16" fill="#9a5b34"/><rect x="17" y="36" width="7" height="7" fill="#7fb4e8"/><rect x="40" y="36" width="7" height="7" fill="#7fb4e8"/>',
-    loja: () => '<rect x="10" y="26" width="44" height="30" fill="#f0e3d0"/><path d="M8 14h48l3 13H5z" fill="#e5636a"/><path d="M16.5 14 14.5 27h9.500V14zM32 14v13h9.500L40 14zM48 14l2 13h9l-3-13z" fill="#fff"/><rect x="15" y="33" width="19" height="14" fill="#8fc3ea"/><rect x="40" y="33" width="9" height="23" fill="#9a5b34"/>',
-    empresa: () => '<path d="M8 56V30l14 8v-8l14 8v-8l14 8V12h8v44z" fill="#6f86b5"/>' + _jan(14, 43, 5, 1),
-    hospital: () => '<rect x="10" y="14" width="44" height="42" rx="2" fill="#e9eff8"/><rect x="24" y="19" width="16" height="16" rx="3" fill="#e5484d"/><path d="M32 22.500v9M27.5 27h9" stroke="#fff" stroke-width="3"/><g fill="#8fb0dc"><rect x="15" y="40" width="7" height="6"/><rect x="42" y="40" width="7" height="6"/></g><rect x="27" y="42" width="10" height="14" fill="#5f7fb0"/>',
-    orgao: () => '<path d="M32 4v14" stroke="#7a869c" stroke-width="2"/><path d="M33 5h11v7H33z" fill="#3fa36c"/><path d="M12 28c0-9 9-13 20-13s20 4 20 13z" fill="#b9c4d8"/><rect x="8" y="28" width="48" height="28" fill="#d8dfeb"/><g fill="#8b9ab5"><rect x="13" y="33" width="5" height="18"/><rect x="23" y="33" width="5" height="18"/><rect x="36" y="33" width="5" height="18"/><rect x="46" y="33" width="5" height="18"/></g><rect x="6" y="51" width="52" height="5" fill="#8b9ab5"/>',
-    stj: () => '<path d="M32 12v40M20 54h24M12 20h40" stroke="#4a7df0" stroke-width="3.5" stroke-linecap="round"/><path d="M4 38l8-17 8 17c-3 5-13 5-16 0zM44 38l8-17 8 17c-3 5-13 5-16 0z" fill="#8fb0ff"/><circle cx="32" cy="12" r="4.5" fill="#4a7df0"/>',
-    martelo: () => '<g transform="rotate(-38 30 28)"><rect x="18" y="17" width="26" height="16" rx="3" fill="#a5683a"/><rect x="14" y="15" width="6" height="20" rx="2" fill="#7e4b26"/><rect x="42" y="15" width="6" height="20" rx="2" fill="#7e4b26"/><rect x="28.5" y="33" width="5.5" height="27" rx="2.5" fill="#c58a58"/></g><rect x="8" y="51" width="26" height="6" rx="2" fill="#7e4b26"/>',
-    carro: () => '<path d="M6 42c0-6 3-8 8-9l6-11c1-2 3-3 5-3h15c3 0 5 1 6 3l6 11c4 1 6 3 6 8v7H6z" fill="#e5636a"/><path d="M20 32l4.5-8h7v8zM34.5 24H41l5 8H34.500z" fill="#cfe6fb"/><circle cx="18" cy="48" r="6" fill="#36435a"/><circle cx="46" cy="48" r="6" fill="#36435a"/><circle cx="18" cy="48" r="2.3" fill="#c7d0de"/><circle cx="46" cy="48" r="2.3" fill="#c7d0de"/>',
-    caminhao: () => '<rect x="4" y="17" width="34" height="27" rx="2" fill="#8fb0dc"/><path d="M38 25h11l9 11v8H38z" fill="#e5636a"/><path d="M43 29h5l5.5 7H43z" fill="#cfe6fb"/><rect x="4" y="43" width="54" height="4" fill="#56627a"/><circle cx="16" cy="48" r="6" fill="#36435a"/><circle cx="47" cy="48" r="6" fill="#36435a"/><circle cx="16" cy="48" r="2.3" fill="#c7d0de"/><circle cx="47" cy="48" r="2.3" fill="#c7d0de"/>',
-    contrato: () => '<path d="M14 6h26l11 11v41H14z" fill="#f5f8fd" stroke="#b7c4da" stroke-width="1.5"/><path d="M40 6v11h11z" fill="#c9d6ea"/><path d="M21 25h22M21 32h22M21 39h14" stroke="#9db0cf" stroke-width="2.6"/><path d="M22 50c4-6 6 3 9-1s5 0 8 0" fill="none" stroke="#4a7df0" stroke-width="2.4" stroke-linecap="round"/>',
-    sentenca: () => '<path d="M12 6h26l11 11v41H12z" fill="#f5f8fd" stroke="#b7c4da" stroke-width="1.5"/><path d="M38 6v11h11z" fill="#c9d6ea"/><path d="M19 25h22M19 32h22M19 39h11" stroke="#9db0cf" stroke-width="2.6"/><circle cx="43" cy="47" r="9" fill="#e0a21a"/><path d="m38.5 47 3.2 3.2 6-6" fill="none" stroke="#fff" stroke-width="2.6"/>',
-    dinheiro: () => '<rect x="6" y="18" width="46" height="26" rx="3" fill="#4bb07c"/><rect x="10" y="22" width="38" height="18" rx="2" fill="none" stroke="#c9f0da" stroke-width="1.6"/><circle cx="29" cy="31" r="6" fill="#c9f0da"/><g fill="#f0b429" stroke="#c98a10" stroke-width="1.2"><ellipse cx="50" cy="50" rx="9" ry="4"/><ellipse cx="50" cy="46" rx="9" ry="4"/><ellipse cx="50" cy="42" rx="9" ry="4"/></g>',
-    cartao: () => '<rect x="6" y="16" width="52" height="34" rx="5" fill="#7a6be0"/><rect x="6" y="23" width="52" height="7" fill="#4c3fae"/><rect x="12" y="37" width="11" height="8" rx="1.5" fill="#ffd873"/><path d="M30 41h20" stroke="#cfc9ff" stroke-width="3"/>',
-    celular: () => '<rect x="18" y="4" width="28" height="56" rx="5" fill="#36435a"/><rect x="21" y="10" width="22" height="42" fill="#d6e6fb"/><rect x="24.5" y="15" width="15" height="9" rx="2" fill="#8fb0ff"/><path d="M24.5 30h15M24.5 35h15M24.5 40h9" stroke="#8aa4cc" stroke-width="2.2"/><circle cx="32" cy="56" r="1.6" fill="#c7d0de"/>',
-    relogio: () => '<circle cx="32" cy="33" r="23" fill="#f5f8fd" stroke="#7c93c4" stroke-width="4"/><path d="M32 19v14l9 6" fill="none" stroke="#36435a" stroke-width="3.4" stroke-linecap="round"/><circle cx="32" cy="33" r="2.6" fill="#e5484d"/>',
-    calendario: () => '<rect x="8" y="12" width="48" height="44" rx="4" fill="#f5f8fd" stroke="#b7c4da" stroke-width="1.5"/><path d="M8 16c0-2 2-4 4-4h40c2 0 4 2 4 4v8H8z" fill="#e5484d"/><path d="M19 7v9M45 7v9" stroke="#7a869c" stroke-width="3.4" stroke-linecap="round"/><g fill="#b9c8e2">' + [30, 39, 48].map((y) => [15, 25, 35, 45].map((x) => '<rect x="' + x + '" y="' + (y - 1) + '" width="6" height="5" rx="1"/>').join("")).join("") + '</g><rect x="35" y="38" width="6" height="5" rx="1" fill="#4a7df0"/>',
-    cadastro: () => '<rect x="10" y="8" width="44" height="50" rx="4" fill="#f5f8fd" stroke="#b7c4da" stroke-width="1.5"/><path d="M18 20h20M18 31h20M18 42h20" stroke="#9db0cf" stroke-width="3"/><g stroke="#e5484d" stroke-width="3" stroke-linecap="round"><path d="m43.5 28 6 6M49.5 28l-6 6"/></g><path d="m43 19.5 2.5 2.5 4.5-4.500M43 41.500l2.5 2.5 4.5-4.5" fill="none" stroke="#3fa36c" stroke-width="2.6"/>',
-    seguro: () => '<path d="M6 32C6 17 18 8 32 8s26 9 26 24c-5-4-9-4-13 0-4-4-9-4-13 0-4-4-9-4-13 0-4-4-8-4-13 0z" fill="#4a7df0"/><path d="M32 8c-7 5-10 13-10 21M32 8c7 5 10 13 10 21" stroke="#8fb0ff" stroke-width="1.6" fill="none"/><path d="M32 30v20c0 7-9 7-9 1" fill="none" stroke="#7a869c" stroke-width="3.4" stroke-linecap="round"/>',
-    chave: () => '<circle cx="20" cy="24" r="12" fill="none" stroke="#e0a21a" stroke-width="6"/><path d="m29 33 23 23M43 47l6-6M49 53l5-5" stroke="#e0a21a" stroke-width="5.5" stroke-linecap="round"/>',
-    luz: () => '<circle cx="32" cy="27" r="17" fill="#ffd873"/><path d="M25 42h14v4H25zM26.5 48h11v4h-11zM29 54h6v3h-6z" fill="#8a97ad"/><path d="m34 16-8 12h6l-2 10 9-13h-6z" fill="#e08a10"/>',
-    preso: () => _cab('<path d="M21 21c0-9 5-12.5 11-12.500S43 12 43 21c-3-.5-5-2-6.5-4.500C33 19 27 20.5 21 21z" fill="#4a382c"/>', "#f08a3c") + '<g stroke="#5d6b84" stroke-width="3.2"><path d="M12 5v54M22 5v54M32 5v54M42 5v54M52 5v54M8 7h48M8 57h48"/></g>',
-  };
-  const LIGAS = {
-    ">": '<path d="M2 12h17M13 5l7 7-7 7" stroke="var(--pri)"/>',
-    "$": '<path d="M2 18h17M14 13l5 5-5 5" stroke="var(--ok)"/><circle cx="10" cy="6" r="4.6" fill="#f0b429" stroke="#c98a10" stroke-width="1.2"/>',
-    "x": '<path d="M1 12h22" stroke="var(--tx-3)" stroke-dasharray="3 4"/><path d="m7 7 10 10M17 7 7 17" stroke="#e5484d"/>',
-    "!": '<path d="M14 2 6 13h6l-2 9 8-12h-6z" fill="#f0912c" stroke="#f0912c" stroke-width="1"/>',
-    "?": '<path d="M7.5 8.500a4.5 4.5 0 1 1 6.5 4c-1.5.8-2 1.6-2 3M12 20v.2" stroke="var(--rel)"/>',
-    "+": '<path d="M12 6v12M6 12h12" stroke="var(--tx-3)"/>',
-    "v": '<path d="m4 13 5 5L20 6" stroke="var(--ok)"/>',
-  };
-  const peca = (n) => (PECAS[n] ? '<svg class="pc" viewBox="0 0 64 64" aria-hidden="true">' + PECAS[n]() + "</svg>" : "");
-  const quadrosHTML = (k) => {
-    const f = D.fig?.[k]; if (!f) return "";
-    const tom = { v: " ok", x: " nao", "?": " duv" };
-    return '<ol class="quadros">' + f.q.map(([t, a, l, b, leg]) => '<li class="quadro' + (tom[t] || "") + '"><span class="cena">' + peca(a) + (l && LIGAS[l] ? '<svg class="lg" viewBox="0 0 24 24" aria-hidden="true">' + LIGAS[l] + "</svg>" : "") + peca(b) + "</span><span>" + esc(leg) + "</span></li>").join("") + "</ol>"
-      + (f.som ? '<button type="button" class="ouvir" data-ouvir="' + esc(k) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="tocar" d="M8 5v14l11-7z"/><path class="pausar" d="M8 5h3v14H8zM14 5h3v14h-3z"/></svg><span>Ouvir a explicação</span><i></i></button>' : "");
-  };
-  // Narração: um áudio por vez; o quadro de que se fala fica em destaque.
-  let SOM = null;
-  const pararSom = () => { if (!SOM) return; SOM.a.pause(); cancelAnimationFrame(SOM.q); SOM.b.classList.remove("on"); SOM.b.querySelector("span").textContent = "Ouvir a explicação"; SOM.b.style.removeProperty("--p"); SOM.ol?.classList.remove("tocando"); SOM.ol?.querySelectorAll(".agora, .dito").forEach((x) => x.classList.remove("agora", "dito")); SOM = null; };
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-ouvir]"); if (!b) return;
-    e.stopPropagation();
-    if (SOM?.b === b) { if (SOM.a.paused) SOM.a.play(); else SOM.a.pause(); b.classList.toggle("on", !SOM.a.paused); b.querySelector("span").textContent = SOM.a.paused ? "Continuar" : "Pausar"; return; }
-    pararSom();
-    const f = D.fig[b.dataset.ouvir], ol = b.closest(".exemplo")?.querySelector(".quadros"), a = new Audio("audio/" + f.som[0] + ".mp3"), s = { a, b, ol, q: 0 };
-    SOM = s; b.classList.add("on"); b.querySelector("span").textContent = "Pausar"; ol?.classList.add("tocando");
-    const passo = () => {
-      if (SOM !== s) return; if (!b.isConnected || (b.closest(".gaveta") && $("#gaveta").hidden)) return pararSom();
-      const t = a.currentTime, i = f.som[1].filter((x) => x <= t).length - 1;
-      ol?.querySelectorAll(".quadro").forEach((x, j) => { x.classList.toggle("agora", j === i); x.classList.toggle("dito", j < i); });
-      b.style.setProperty("--p", a.duration ? t / a.duration : 0); s.q = requestAnimationFrame(passo);
-    };
-    a.onended = pararSom; a.onerror = () => { if (SOM === s) { pararSom(); toast("Não foi possível tocar o áudio."); } };
-    a.play().then(passo, () => { if (SOM === s) pararSom(); });
-  }, true);
+  // Os quadrinhos ficam em quadrinhos.js, carregado junto com os textos dos exemplos.
+  const quadrinhos = () => (window.RadarQuadrinhos ? null : new Promise((ok) => { const s = document.createElement("script"); s.src = `quadrinhos.js?v=${VERSAO}`; s.onload = s.onerror = ok; document.head.append(s); }));
+  const exemplos = () => (D.exP = D.exP || Promise.all([...["exemplos", "figuras"].map((n) => fetch(`${n}.json?v=${VERSAO}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))), quadrinhos()]).then(([x, f]) => { D.ex = x; D.fig = f; return x; }));
   const exemploDe = (k, t) => { const x = D.ex?.[k]; return x && !(x[2] && t?.tese) ? x : null; };
-  const exemploHTML = (k, t) => { const x = exemploDe(k, t); return x ? `<div class="exemplo"><b>Exemplo hipotético</b>${quadrosHTML(k)}<p>${esc(x[0])}</p><p><strong>${x[2] ? "O que será definido" : k[0] === "s" ? "O que a súmula diz" : k.startsWith("t:IAC") ? "O que o IAC diz" : "O que o tema diz"}:</strong> ${esc(x[1])}</p></div>` : ""; };
+  const exemploHTML = (k, t) => { const x = exemploDe(k, t); if (!x || !window.RadarQuadrinhos) return ""; const rot = x[2] ? "O que será definido" : k[0] === "s" ? "O que a súmula diz" : k.startsWith("t:IAC") ? "O que o IAC diz" : "O que o tema diz"; return `<div class="exemplo"><b>Exemplo hipotético</b>${window.RadarQuadrinhos.montar(x, D.fig?.[k], rot)}</div>`; };
   const exemploBloco = (k, t) => (exemploDe(k, t) ? `<div class="expansivel ex-exp"><div>${exemploHTML(k, t)}</div></div>` : "");
   const exemploBotao = (k, t) => (exemploDe(k, t) ? `<button type="button" class="link-acao" data-exemplo aria-expanded="false">${ico("exemplo")} Exemplo</button>` : "");
   document.addEventListener("click", (e) => {
@@ -3333,6 +3263,7 @@
       stf: { tit: "Repercussão geral", menu: "Repercussão geral", sobre: "Temas do STF" }, ambos: { sobre: "Repetitivos do STJ e repercussão geral do STF" } },
     { id: "sumulas", g: "Pesquisar", tit: "Súmulas e teses", sobre: "Súmulas e Jurisprudência em Teses", ico: "sumulas", fn: vSumulas,
       stf: { tit: "Súmulas", sobre: "Súmulas e súmulas vinculantes do STF" }, ambos: { sobre: "Súmulas do STJ e do STF e Jurisprudência em Teses" } },
+    { id: "casos", g: "Pesquisar", tit: "Julgados paradigmáticos", sobre: "A história por trás das decisões", ico: "jornal", fn: vCasos, trib: "stj" },
     { id: "pautastf", g: "Pesquisar", tit: "Pauta do STF", menu: "Pauta do STF", sobre: "Plenário, Turmas e sessões virtuais", ico: "pautas", fn: vPautaSTF, trib: "stf", dados: () => !D.man || !!D.man.stf?.pauta },
     { id: "pautas", g: "Pesquisar", tit: "Pautas e publicações", menu: "Pautas", sobre: "O que vai ser julgado", ico: "pautas", fn: vPautas, trib: "stj" },
     { id: "verificar", g: "Ferramentas", tit: "Verificar petição", sobre: "Conferência de citações", ico: "verificar", fn: vVerificar },
@@ -3742,7 +3673,7 @@
   function desenharBuscas() {
     const el = $("#buscas-g"), bt = $("#bg-guardar"); if (!el) return;
     // Parâmetros que só escolhem aba ou abrem algo não contam como filtro.
-    const { v } = lerHash(), h = location.hash, temFiltro = [...new URLSearchParams(h.split("?")[1] || "").entries()].some(([k, x]) => x && !["aba", "s", "foco", "importar", "pasta"].includes(k) && !(v === "atualize" && k === "v"));
+    const { v } = lerHash(), h = location.hash, temFiltro = [...new URLSearchParams(h.split("?")[1] || "").entries()].some(([k, x]) => x && !["aba", "s", "foco", "importar", "pasta"].includes(k) && !(v === "atualize" && k === "v") && v !== "casos");
     const daqui = buscasG().filter((b) => b.v === v);
     const ja = buscasG().some((b) => b.h === h);
     el.hidden = !daqui.length;
@@ -7139,13 +7070,14 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.25";
+  const VERSAO = "2026.12.25b";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
       "As fichas voltaram a abrir da direita para a esquerda.",
       "Exemplos também nos temas ainda sem tese, com o que será definido.",
-      "Quadrinhos ilustrados em 54 exemplos e, em três deles (Súmulas 308 e 479 e Tema 1.264), narração.",
+      "Exemplos em quadrinhos em todas as súmulas, temas e IACs, com o que o enunciado diz em destaque.",
+      "Julgados paradigmáticos: a história por trás das decisões marcantes. A primeira é a da Súmula 308.",
     ]],
     ["2026-12-24", [
       "Atualize-se: a Edição do dia reúne as 10 novidades mais importantes, com índice, tempo de leitura e fim. As demais continuam em “Todas”.",
@@ -7271,6 +7203,37 @@
       "Cópia de segurança única (salvos, pastas, anotações, Meu radar e preferências).",
     ]],
   ];
+  // ==================================================== JULGADOS PARADIGMÁTICOS
+  // Reportagens sobre julgados marcantes (casos.json): capa com os cartões e a história inteira em #casos?c=id.
+  const casos = () => (D.casosP = D.casosP || fetch(`casos.json?v=${VERSAO}`).then((r) => { if (!r.ok) throw new Error("As histórias não puderam ser carregadas."); return r.json(); }).catch((e) => { D.casosP = null; throw e; }));
+  const OLHAR = { soc: "Social", eco: "Econômico", jur: "Jurídico" };
+  // [[q:187940|REsp 187.940/SP]] vira link para o processo na Pesquisa.
+  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[q:(\d+)\|([^\]]+)\]\]/g, '<a href="#pesquisa?q=$1">$2</a>').replace(/\bSúmula (\d{1,3})\b/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
+  const BLOCO_CASO = {
+    p: (t) => `<p>${textoCaso(t)}</p>`,
+    h: (t) => `<h3>${esc(t)}</h3>`,
+    cita: (t, f) => `<blockquote><p>${esc(t)}</p><cite>${esc(f)}</cite></blockquote>`,
+    sum: (n, t) => `<div class="caso-sum"><b>Súmula ${esc(n)} do STJ</b><p>${esc(t)}</p><button type="button" class="link-acao" data-caso-sum="${esc(n)}">Abrir a súmula ${ico("seta")}</button></div>`,
+  };
+  async function vCasos(main, p, mesma) {
+    const cs = await casos(), c = cs.find((x) => x.id === p.get("c"));
+    if (viewAtual !== "casos") return;
+    main.onclick = (e) => { const b = e.target.closest("[data-caso-sum]"); if (b) abrirSumula(+b.dataset.casoSum); };
+    if (!c) {
+      main.innerHTML = `<div class="casos">${cs.map((x, i) => `<a class="caso-card${i ? "" : " capa"}" href="#casos?c=${esc(x.id)}"><span class="caso-img">${x.img}</span><span class="caso-txt"><small>${esc(x.chapeu)}</small><strong>${esc(x.tit)}</strong><span>${esc(x.sub)}</span><em>${x.min} min de leitura</em></span></a>`).join("")}</div>`;
+      return;
+    }
+    document.title = `${c.tit} · ${TRIBS[trib()].rot}`;
+    main.innerHTML = `<article class="caso">
+        <a class="link-acao caso-volta" href="#casos">${ico("seta")} Todos os julgados</a>
+        <header><small>${esc(c.chapeu)}</small><h2>${esc(c.tit)}</h2><p>${esc(c.sub)}</p><span class="caso-meta">${fmtData(c.data)} · ${c.min} min de leitura</span></header>
+        <div class="caso-img">${c.img}</div>
+        <div class="caso-cols"><div class="caso-corpo">${c.corpo.map(([tp, ...a]) => BLOCO_CASO[tp](...a)).join("")}
+            <details class="caso-fontes"><summary>Fontes</summary><ul>${c.fontes.map(([t, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join("")}</ul></details></div>
+          <aside class="caso-tempo" aria-label="Linha do tempo"><h3>Linha do tempo</h3><ol>${c.tempo.map(([a, o, t]) => `<li class="${o}"><b>${esc(a)}</b><i>${OLHAR[o]}</i><span>${esc(t)}</span></li>`).join("")}</ol></aside></div>
+      </article>`;
+    if (mesma && !ROLAGEM.get(location.hash)) window.scrollTo({ top: 0 });
+  }
   async function vSobre(main) {
     const m = D.man;
     const total = m.meses.reduce((s, x) => s + Object.values(x.orgaos).reduce((a, b) => a + b.n, 0), 0);
