@@ -200,7 +200,8 @@
 
   // =================================================================== URLs
   const URLS = {
-    inteiroTeor: (reg, dj) => `https://processo.stj.jus.br/processo/revista/inteiroteor/?num_registro=${encodeURIComponent(reg)}&dt_publicacao=${encodeURIComponent(fmtData(dj))}`,
+    // A Revista Eletrônica do STJ só tem acórdãos publicados desde 25/9/2000; os anteriores ficam digitalizados em outro endereço.
+    inteiroTeor: (reg, dj) => (String(dj || "9") < "2000-09-25" ? `https://processo.stj.jus.br/processo/ita/documento/mediado/?num_registro=${encodeURIComponent(reg)}&dt_publicacao=${encodeURIComponent(fmtData(dj).replace(/\//g, "-"))}&cod_tipo_documento=` : `https://processo.stj.jus.br/processo/revista/inteiroteor/?num_registro=${encodeURIComponent(reg)}&dt_publicacao=${encodeURIComponent(fmtData(dj))}`),
     processo: (reg) => `https://processo.stj.jus.br/processo/pesquisa/?tipoPesquisa=tipoPesquisaNumeroRegistro&termo=${encodeURIComponent(reg)}`,
     // Documento da decisão monocrática no DJe (PDF oficial), pelo número do documento.
     mono: (x) => (x.seq ? `https://processo.stj.jus.br/processo/dj/documento/mediado/?tipo_documento=documento&componente=MON&sequencial=${encodeURIComponent(x.seq)}&num_registro=${encodeURIComponent(x.reg)}&data=${String(x.d).replace(/-/g, "")}&formato=PDF` : `https://processo.stj.jus.br/processo/pesquisa/?tipoPesquisa=tipoPesquisaNumeroRegistro&termo=${encodeURIComponent(x.reg)}`),
@@ -1297,7 +1298,6 @@
     return `<div class="tese${compacto ? " compacta" : ""}"><b>${rot}</b>${corpo}</div>`;
   }
   // Resultado do julgamento, lido na própria ementa (dispositivo ou última frase que o anuncia). Sem leitura segura, nada é mostrado.
-  const rotRes = (r, k) => { const c = String(r.cl || "").split(" ")[0]; return /^EDcl$/i.test(c) ? { p: "Acolhidos", pp: "Acolhidos em parte", np: "Rejeitados", nc: "Não conhecidos" }[k] : /^(HC|MS|HD|MI)$/.test(c) ? { p: "Ordem concedida", pp: "Concedida em parte", np: "Ordem denegada", nc: "Não conhecido" }[k] : c === "AR" || c === "Rcl" ? { p: "Procedente", pp: "Procedente em parte", np: "Improcedente", nc: "Não conhecida" }[k] : RES_TIPOS[k][0]; };
   const RES_TIPOS = { p: ["Provido", "ok"], pp: ["Provido em parte", "rel"], np: ["Não provido", "canc"], nc: ["Não conhecido", "canc"] };
   const RE_RES_SUJ = /\b(recursos?|agravos?|embargos|ordem|habeas corpus|writ|mandado de seguranca|seguranca|pedidos?|acao rescisoria|acao|reclamacao|conflito|apelo|apelacao|resp|aresp|impetracao|insurgencia|pleito)\b/;
   const RES_VERBOS = [
@@ -1330,7 +1330,6 @@
     for (const f of fr) { const k = resFrase(f.trim()); if (k) return (r._res = k); }
     return (r._res = "");
   }
-  const seloRes = (r) => { const k = resultadoAc(r); return k ? '<span class="selo ' + RES_TIPOS[k][1] + '">' + rotRes(r, k) + "</span>" : ""; };
   function cardAcordao(r, opts = {}) {
     REG_AC.set(String(r.id), r);
     const termos = opts.termos || [];
@@ -1345,7 +1344,7 @@
     return `<li class="card item${aberta ? " em-aberta" : ""}" data-id="${esc(r.id)}">
       <div class="item-cab"><button type="button" class="item-tit item-abrir" data-a="abrir" title="Abrir o julgado completo">${esc(r.cl)} ${fmtNumProc(r.n)}</button>
         <span class="meta"><span>${esc(D.orgaos[r.o] || "")}</span>${r.rel ? `<span>Rel. ${esc(relatorFmt(r.rel))}</span>` : ""}${r.dd ? `<span>Julg. ${fmtData(r.dd)}</span>` : ""}<span>Publ. ${fmtData(r.dj)}</span></span></div>
-      ${niv || motivos || areas || resultadoAc(r) ? `<div class="item-sel">${seloRes(r)}${seloNivel(niv, r)}${motivos}${areas}</div>` : ""}
+      ${niv || motivos || areas ? `<div class="item-sel">${seloNivel(niv, r)}${motivos}${areas}</div>` : ""}
       ${blocoTese(r, termos, true)}
       <p class="verb-top" data-a="abrir" title="Abrir o acórdão">${destacar(esc(frase(cab)), termos)}</p>
       ${temCorpo && trechoEmenta(corpo) ? `<p class="em-trecho">${destacar(esc(trechoEmenta(corpo)), termos)}</p>` : ""}
@@ -1388,7 +1387,10 @@
     if (!r) {
       try { const l = await shard(mesDe(ref), ref.o); r = l.find((x) => String(x.id) === String(ref.id)); } catch { /* fora do acervo */ }
     }
-    if (!r) { abrirGaveta("Julgado", `${ref.cl} ${fmtNumProc(ref.n)}`, `<p class="texto-serif">${esc(frase(ref.h || ""))}</p><div class="acoes"><a class="btn btn-pri" href="${URLS.inteiroTeor(ref.reg, ref.dj)}" target="_blank" rel="noopener">Abrir inteiro teor no STJ ${ico("externo")}</a></div>`); return; }
+    if (!r) { // acórdão fora do acervo: ementa guardada na própria referência e, quando houver, a cópia do inteiro teor no site
+      const [cab, ...corpo] = linhasEm(ref.h || "");
+      abrirGaveta(`${D.orgaos[ref.o] || "Julgado"}${ref.dd ? " · julgado em " + fmtData(ref.dd) : ""}`, `${ref.cl} ${fmtNumProc(ref.n)}`, `<div class="acoes" style="margin:4px 0 14px">${ref.pdf ? `<a class="btn btn-pri btn-peq" href="${esc(ref.pdf)}" target="_blank" rel="noopener">Inteiro teor (PDF) ${ico("externo")}</a>` : ""}<a class="btn ${ref.pdf ? "btn-claro" : "btn-pri"} btn-peq" href="${URLS.inteiroTeor(ref.reg, ref.dj)}" target="_blank" rel="noopener">Inteiro teor no STJ ${ico("externo")}</a></div>${ref.h ? `<h3>Ementa</h3><p class="verb-top verb-top-g">${linkPrecedentes(esc(frase(cab)))}</p>${corpo.length ? ementaHTML(corpo) : ""}` : ""}<h3>Dados do julgado</h3><dl class="dl">${ref.rel ? `<dt>Relator(a)</dt><dd>${esc(ref.rel)}</dd>` : ""}<dt>Julgamento</dt><dd>${fmtData(ref.dd)}</dd><dt>Publicação</dt><dd>DJ ${fmtData(ref.dj)}</dd></dl>`); return;
+    }
     REG_AC.set(String(r.id), r);
     const [cab, ...corpo] = linhasEm(r.em);
     const salvo = !!P.salvos[`a:${r.id}`];
@@ -1398,7 +1400,7 @@
     const extra = [["Relator(a)", r.rel ? relatorFmt(r.rel) : ""], ["Julgamento", fmtData(r.dd)], ["Publicação", `${(r.djt || "").split(/\s/)[0] || "DJ"} ${fmtData(r.dj)}`], ["Tema", r.tema], ["Notas", r.notas], ["Informações complementares", r.info], ["Referências legislativas", (r.leg || []).join("\n")]]
       .filter(([, v]) => v).map(([l, v]) => `<dt>${l}</dt><dd>${esc(v).replace(/\n/g, "<br>")}</dd>`).join("");
     abrirGaveta(`${D.orgaos[r.o] || ""}${r.dd ? " · julgado em " + fmtData(r.dd) : ""}`, `${r.cl} ${fmtNumProc(r.n)}`, `
-      <div class="item-sel">${seloRes(r)}${seloNivel(nivelAc(r.s ?? 0), r)}${motivos}${areas}</div>
+      <div class="item-sel">${seloNivel(nivelAc(r.s ?? 0), r)}${motivos}${areas}</div>
       <div class="acoes" style="margin:4px 0 14px">
         <a class="btn btn-pri btn-peq" href="${URLS.inteiroTeor(r.reg, r.dj)}" target="_blank" rel="noopener">Inteiro teor oficial ${ico("externo")}</a>
         <button type="button" class="btn btn-claro btn-peq" id="ga-cit">${ico("copiar")} Copiar ementa e citação</button>
@@ -2490,8 +2492,8 @@
       </ul><p class="nota">Cada linha mostra a data do evento, o tema e o que aconteceu; toque nela para abrir o tema. Os mesmos pontos colorem a linha do tempo dentro de cada tema.</p>`;
   const glossarioSTF = (...ks) => `<h3>Entenda os termos</h3><ul class="lista-ajuda">${ks.map((k) => `<li><b>${TERMOS_STF[k][0]}.</b> ${TERMOS_STF[k][1]}</li>`).join("")}</ul>`;
   const AJUDA_VIEW = {
-    casos: () => ajuda("Sobre os julgados paradigmáticos", `<p class="texto-serif">Cada história parte de um julgamento marcante do STJ e conta o que havia por trás: as pessoas, a economia e o Direito da época, a decisão e o que veio depois.</p>
-      <ul class="lista-ajuda"><li>Os textos são escritos por inteligência artificial a partir das fontes listadas ao final de cada um. Confira o acórdão antes de citar.</li><li>As partes não são identificadas pelo nome.</li><li>As fotos são reais, de uso livre, com autor e licença na legenda.</li><li>Nomes de processos, súmulas e temas abrem a ficha na lateral.</li></ul>`),
+    casos: () => ajuda("Sobre os julgados paradigmáticos", `<p class="texto-serif">Cada história parte de um julgamento marcante do STJ ou do STF e conta o que havia por trás: as pessoas, a economia e o Direito da época, a decisão e o que veio depois.</p>
+      <ul class="lista-ajuda"><li>Os textos são escritos por inteligência artificial a partir das fontes listadas ao final de cada um. Confira o acórdão antes de citar.</li><li>As partes não são identificadas pelo nome, salvo empresas e casos conhecidos por ele.</li><li>As fotos são reais, de uso livre, com autor e licença na legenda.</li><li>Nomes de processos, súmulas e temas abrem a ficha na lateral.</li></ul>`),
     painel: () => trib() === "stf" ? ajuda("O que é a Visão geral do STF", `
       <p class="texto-serif">Resumo do STF: as movimentações recentes dos temas de repercussão geral, os temas com mérito pendente e as súmulas vinculantes.</p>
       <ul class="lista-ajuda"><li>O campo de busca aceita assunto ou “tema 69” e leva à Repercussão geral.</li><li>Para trocar de tribunal, toque no nome do site, no alto do menu.</li><li>Cada bloco leva à página correspondente: Repercussão geral, Súmulas, Informativo e Composição.</li><li>Os destaques em cartões grandes passam sozinhos: notícias oficiais do STF, teses fixadas e temas em pauta. Use as setas ou os pontos para trocar de cartão; a barra no pé mostra quanto falta para o próximo. As fotos das notícias são as publicadas pelo Tribunal.</li><li>Os quatro quadros resumem o momento (movimentações dos últimos 30 dias, temas com mérito pendente, teses fixadas em 12 meses e composição) e abrem a lista correspondente logo abaixo.</li></ul>
@@ -3263,7 +3265,7 @@
       stf: { tit: "Repercussão geral", menu: "Repercussão geral", sobre: "Temas do STF" }, ambos: { sobre: "Repetitivos do STJ e repercussão geral do STF" } },
     { id: "sumulas", g: "Pesquisar", tit: "Súmulas e teses", sobre: "Súmulas e Jurisprudência em Teses", ico: "sumulas", fn: vSumulas,
       stf: { tit: "Súmulas", sobre: "Súmulas e súmulas vinculantes do STF" }, ambos: { sobre: "Súmulas do STJ e do STF e Jurisprudência em Teses" } },
-    { id: "casos", g: "Pesquisar", tit: "Julgados paradigmáticos", sobre: "A história por trás das decisões", ico: "jornal", fn: vCasos, trib: "stj" },
+    { id: "casos", g: "Pesquisar", tit: "Julgados paradigmáticos", sobre: "A história por trás das decisões", ico: "jornal", fn: vCasos },
     { id: "pautastf", g: "Pesquisar", tit: "Pauta do STF", menu: "Pauta do STF", sobre: "Plenário, Turmas e sessões virtuais", ico: "pautas", fn: vPautaSTF, trib: "stf", dados: () => !D.man || !!D.man.stf?.pauta },
     { id: "pautas", g: "Pesquisar", tit: "Pautas e publicações", menu: "Pautas", sobre: "O que vai ser julgado", ico: "pautas", fn: vPautas, trib: "stj" },
     { id: "verificar", g: "Ferramentas", tit: "Verificar petição", sobre: "Conferência de citações", ico: "verificar", fn: vVerificar },
@@ -7074,13 +7076,16 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.25c";
+  const VERSAO = "2026.12.25d";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
       "As fichas voltaram a abrir da direita para a esquerda.",
       "Exemplos também nos temas ainda sem tese, com o que será definido.",
-      "Julgados paradigmáticos: a história por trás de sete decisões marcantes, com fotos, linha do tempo, busca e filtros.",
+      "Julgados paradigmáticos: 57 histórias, agora também do STF, com fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
+      "Na leitura de um julgado, “Todos os julgados” e as setas de anterior e próximo ficam sempre no alto da tela.",
+      "Inteiro teor: os acórdãos publicados antes de 25/9/2000 agora abrem no STJ.",
+      "Saíram os selos de resultado (“Provido”, “Não conhecido”) dos acórdãos; o filtro “Resultado” continua.",
       "Exemplos só em texto, com nomes ou cargos das pessoas.",
       "Botões “Limpar filtros” e “Limpar” nas buscas; ementas sempre reduzidas ao abrir os Acórdãos; páginas mais largas em telas grandes.",
     ]],
@@ -7088,7 +7093,7 @@
       "Atualize-se: a Edição do dia reúne as 10 novidades mais importantes, com índice, tempo de leitura e fim. As demais continuam em “Todas”.",
       "Exemplos: botão “Exemplo” em súmulas, temas e IACs, com um caso hipotético e o que o enunciado diz sobre ele. Todas as súmulas vigentes e todos os temas e IACs com tese fixada têm o seu.",
       "Menu lateral reduzível aos ícones (tecla “[”), para a página ocupar a tela.",
-      "Acórdãos: o resultado do julgamento aparece no cartão e virou filtro na Pesquisa e na Seleção automática.",
+      "Acórdãos: o resultado do julgamento virou filtro na Pesquisa e na Seleção automática.",
       "Aparência clara, escura ou automática, no menu da conta.",
       "O ícone de copiar mostra um “✓”.",
       "Páginas mais limpas: saíram os subtítulos e as frases explicativas; o que era útil está no “?” de cada página.",
@@ -7211,22 +7216,24 @@
   // ==================================================== JULGADOS PARADIGMÁTICOS
   // Reportagens sobre julgados marcantes (casos.json): capa com busca, filtros e cartões; a história inteira em #casos?c=id.
   const casos = () => (D.casosP = D.casosP || fetch(`casos.json?v=${VERSAO}`).then((r) => { if (!r.ok) throw new Error("As histórias não puderam ser carregadas."); return r.json(); }).then((d) => {
-    for (const x of d.casos) x._n = norm([x.tit, x.sub, x.chapeu, x.busca, ...x.corpo.flat(), ...x.tempo.flat()].join(" ").replace(/\[\[\w+:[^|]+\|([^\]]+)\]\]/g, "$1").replace(/(\d)\.(?=\d{3})/g, "$1$&"));
+    for (const x of d.casos) { x.trib = x.trib || ["stj"]; x.min = Math.max(1, Math.ceil(x.corpo.filter((b) => b[0] !== "foto").flat().join(" ").split(/\s+/).length / 200)); x._n = norm([x.tit, x.sub, x.chapeu, x.busca, ...x.corpo.flat(), ...x.tempo.flat()].join(" ").replace(/\[\[\w+:[^|]+\|([^\]]+)\]\]/g, "$1").replace(/(\d)\.(?=\d{3})/g, "$1$&")); }
     return d;
   }).catch((e) => { D.casosP = null; throw e; }));
   const OLHAR = { soc: "Social", eco: "Econômico", jur: "Jurídico" };
-  const DESFECHO = { sum: "Virou súmula", lei: "Depois veio lei ou norma", stf: "Chegou ao STF", ref: "Segue como referência" };
+  const DESFECHO = { sum: "Virou súmula", tese: "Fixou tese", lei: "Depois veio lei ou norma", stf: "Do STJ ao STF", mud: "O entendimento mudou", ref: "Segue como referência" };
+  const rotTrib = (x) => x.trib.map((t) => t.toUpperCase()).join(" e ");
   // [[ac:chave|REsp 187.940/SP]] abre o acórdão na lateral; "Súmula N" e "Tema N", as fichas.
-  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[ac:(\w+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-ac="$1" title="Abrir o acórdão">$2</button>').replace(/\bSúmula (\d{1,3})\b(?!\/STF| do STF)/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
+  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[ac:(\w+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-ac="$1" title="Abrir o acórdão">$2</button>').replace(/\[\[info:([\d-]+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-info-stf="$1" title="Abrir o resumo do Informativo do STF">$2</button>').replace(/\bSúmula Vinculante (\d{1,2})\b/g, '<button type="button" class="link-prec" data-sum-stf="STF-SV$1" title="Abrir a súmula vinculante">$&</button>').replace(/\bSúmula (\d{1,3})\b(?!\/STF| do STF)/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
   const fotoCaso = (f, cls = "") => `<figure class="caso-foto${cls}${f.alt > f.larg ? " alta" : ""}"><img src="casos/${esc(f.arq)}.webp" alt="${esc(f.leg)}" width="${f.larg}" height="${f.alt}" decoding="async"${cls ? "" : ' loading="lazy"'}><figcaption>${esc(f.leg)} <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.cred)}</a></figcaption></figure>`;
   const BLOCO_CASO = {
     p: (t) => `<p>${textoCaso(t)}</p>`,
     h: (t) => `<h3>${esc(t)}</h3>`,
     cita: (t, f) => `<blockquote><p>${esc(t)}</p><cite>${esc(f)}</cite></blockquote>`,
+    tese: (rot, t) => `<div class="caso-sum"><b>${textoCaso(rot)}</b><p>${esc(t)}</p></div>`,
     sum: (n, t) => `<div class="caso-sum"><b>Súmula ${esc(n)} do STJ</b><p>${esc(t)}</p><button type="button" class="link-acao" data-caso-sum="${esc(n)}">Abrir a súmula ${ico("seta")}</button></div>`,
     foto: (f) => fotoCaso(f),
   };
-  const cardCaso = (x, capa) => `<a class="caso-card${capa ? " capa" : ""}" href="#casos?c=${esc(x.id)}"><span class="caso-img"><img src="casos/${esc(x.foto.arq)}${capa ? "" : "-p"}.webp" alt="" loading="${capa ? "eager" : "lazy"}" decoding="async"></span><span class="caso-txt"><span class="caso-sel">${seloMat([x.ar])}<small>${esc(x.chapeu)}</small></span><strong>${esc(x.tit)}</strong><span>${esc(x.sub)}</span><em>${x.min} min de leitura</em></span></a>`;
+  const cardCaso = (x, capa) => `<a class="caso-card${capa ? " capa" : ""}" href="#casos?c=${esc(x.id)}"><span class="caso-img"><img src="casos/${esc(x.foto.arq)}${capa ? "" : "-p"}.webp" alt="" loading="${capa ? "eager" : "lazy"}" decoding="async"></span><span class="caso-txt"><span class="caso-sel">${seloMat([x.ar])}<small>${rotTrib(x)} · ${esc(x.chapeu)}</small></span><strong>${esc(x.tit)}</strong><span>${esc(x.sub)}</span><em>${x.min} min de leitura</em></span></a>`;
   async function vCasos(main, p, mesma) {
     const d = await casos(), cs = d.casos, c = cs.find((x) => x.id === p.get("c"));
     if (viewAtual !== "casos") return;
@@ -7235,19 +7242,20 @@
       if ((b = e.target.closest("[data-caso-ac]")) && d.refs[b.dataset.casoAc]) abrirAcordao(d.refs[b.dataset.casoAc]);
     };
     if (!c) {
-      const f = { q: p.get("q") || "", a: p.get("a") || "", d: p.get("d") || "", s: p.get("s") || "rec" };
+      const f = { q: p.get("q") || "", t: p.get("t") || "", a: p.get("a") || "", d: p.get("d") || "", s: p.get("s") || "rec" };
       main.innerHTML = `<div id="cs-f">${campoBusca("cs-q", "Assunto, processo ou fato. Ex.: plano de saúde", f.q)}<div class="fd-filtros filtros-lista" id="cs-pil"></div></div><div class="casos" id="cs-lista"></div>`;
-      let ca = {}, cd = {};
+      let ca = {}, cd = {}, ct = {};
       const aplicar = () => {
         f.q = $("#cs-q").value; gravarHash("casos", { ...f, s: f.s === "rec" ? "" : f.s });
         const q = Busca.compilar(f.q.replace(/(\d)\.(?=\d{3})/g, "$1")), base = cs.filter((x) => q.testa(x._n)), ds = f.d ? f.d.split("|") : [];
-        ca = {}; cd = {}; base.forEach((x) => { ca[x.ar] = (ca[x.ar] || 0) + 1; x.fim.forEach((k) => { cd[k] = (cd[k] || 0) + 1; }); });
-        const l = base.filter((x) => temV(f.a, x.ar) && (!ds.length || x.fim.some((k) => ds.includes(k))));
+        ca = {}; cd = {}; ct = {}; base.forEach((x) => { x.trib.forEach((k) => { ct[k] = (ct[k] || 0) + 1; }); ca[x.ar] = (ca[x.ar] || 0) + 1; x.fim.forEach((k) => { cd[k] = (cd[k] || 0) + 1; }); });
+        const l = base.filter((x) => (!f.t || x.trib.includes(f.t)) && temV(f.a, x.ar) && (!ds.length || x.fim.some((k) => ds.includes(k))));
         if (f.s !== "rec") l.sort((a, b) => (f.s === "ant" ? a.julg.localeCompare(b.julg) : b.julg.localeCompare(a.julg)));
-        const solto = !f.q && !f.a && !f.d && f.s === "rec";
+        const solto = !f.q && !f.t && !f.a && !f.d && f.s === "rec";
         $("#cs-lista").innerHTML = l.length ? l.map((x, i) => cardCaso(x, solto && !i)).join("") : vazio("jornal", "Nenhuma história encontrada", "Revise os termos ou os filtros.");
       };
       pilulas($("#cs-pil"), [
+        { rot: "Tribunal", get: () => f.t, set: (v) => (f.t = v), opcoes: () => [{ v: "", t: "STJ e STF" }, { v: "stj", t: "STJ", n: ct.stj || 0 }, { v: "stf", t: "STF", n: ct.stf || 0 }] },
         { rot: "Matéria", tipo: "varios", vertical: true, get: () => f.a, set: (v) => (f.a = v), opcoes: () => [{ v: "", t: "Todas as matérias" }, ...Object.keys(AREAS).filter((a) => cs.some((x) => x.ar === a)).map((a) => ({ v: a, t: AREAS[a], n: ca[a] || 0, h: AREA_COR[a] }))] },
         { rot: "Desfecho", tipo: "varios", vertical: true, get: () => f.d, set: (v) => (f.d = v), opcoes: () => [{ v: "", t: "Todos" }, ...Object.entries(DESFECHO).map(([v, t]) => ({ v, t, n: cd[v] || 0 }))] },
         defOrdem(() => f.s, (v) => (f.s = v), [{ v: "rec", t: "Publicadas por último" }, { v: "julg", t: "Julgamento mais recente" }, { v: "ant", t: "Julgamento mais antigo" }]),
@@ -7257,16 +7265,19 @@
       return;
     }
     document.title = `${c.tit} · ${TRIBS[trib()].rot}`;
-    const i = cs.indexOf(c), outros = [...cs.slice(i + 1), ...cs.slice(0, i)].slice(0, 3);
+    const i = cs.indexOf(c), resto = [...cs.slice(i + 1), ...cs.slice(0, i)], outros = [...resto.filter((x) => x.ar === c.ar), ...resto.filter((x) => x.ar !== c.ar)].slice(0, 3), viz = (k) => cs[(i + k + cs.length) % cs.length];
+    document.documentElement.style.setProperty("--topo-h", `${$(".topo").offsetHeight}px`);
     main.innerHTML = `<article class="caso">
-        <a class="link-acao caso-volta" href="#casos">${ico("seta")} Todos os julgados</a>
-        <header><span class="caso-sel">${seloMat([c.ar])}<small>${esc(c.chapeu)}</small></span><h2>${esc(c.tit)}</h2><p>${esc(c.sub)}</p><span class="caso-meta">${fmtData(c.data)} · ${c.min} min de leitura</span></header>
+        <nav class="caso-barra" aria-label="Histórias"><a class="caso-volta" href="#casos">${ico("seta")} Todos os julgados</a><b>${esc(c.tit)}</b><a class="caso-ant" href="#casos?c=${esc(viz(-1).id)}" title="Anterior: ${esc(viz(-1).tit)}" aria-label="História anterior">${ico("seta")}</a><a class="caso-prox" href="#casos?c=${esc(viz(1).id)}" title="Próxima: ${esc(viz(1).tit)}" aria-label="Próxima história">${ico("seta")}</a></nav>
+        <header><span class="caso-sel">${seloMat([c.ar])}<small>${rotTrib(c)} · ${esc(c.chapeu)}</small></span><h2>${esc(c.tit)}</h2><p>${esc(c.sub)}</p><span class="caso-meta">${fmtData(c.data)} · ${c.min} min de leitura</span></header>
         ${fotoCaso(c.foto, " capa")}
         <div class="caso-cols"><div class="caso-corpo">${c.corpo.map(([tp, ...a]) => BLOCO_CASO[tp](...a)).join("")}
-            <details class="caso-fontes"><summary>Fontes</summary><ul>${c.fontes.map(([t, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join("")}</ul></details></div>
+            <details class="caso-fontes"><summary>Fontes</summary><ul>${c.fontes.map(([t, u]) => `<li>${/^info:/.test(u) ? `<a href="#casos?c=${esc(c.id)}" data-info-stf="${esc(u.slice(5))}">${esc(t)}</a>` : `<a href="${esc(/^inf:/.test(u) ? URL_INFO(u.slice(4)) : u)}" target="_blank" rel="noopener">${esc(t)}</a>`}</li>`).join("")}</ul></details></div>
           <aside class="caso-tempo" aria-label="Linha do tempo"><h3>Linha do tempo</h3><ol>${c.tempo.map(([a, o, t]) => `<li class="${o}"><b>${esc(a)}</b><i>${OLHAR[o]}</i><span>${esc(t)}</span></li>`).join("")}</ol></aside></div>
         ${outros.length ? `<section class="caso-mais"><h3>Outras histórias</h3><div class="casos">${outros.map((x) => cardCaso(x)).join("")}</div></section>` : ""}
       </article>`;
+    const bar = $(".caso-barra"), h2 = $(".caso h2");
+    new IntersectionObserver((l) => bar.classList.toggle("lendo", l[0].boundingClientRect.top < 160 && !l[0].isIntersecting), { rootMargin: "-130px 0px 0px" }).observe(h2);
     if (mesma && !ROLAGEM.get(location.hash)) window.scrollTo({ top: 0 });
   }
   async function vSobre(main) {
