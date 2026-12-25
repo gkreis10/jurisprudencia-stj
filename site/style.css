@@ -2047,6 +2047,8 @@ span.fl-abre { cursor: default; }
 .exemplo > b { display: block; margin-bottom: 4px; font: 600 12.5px/1.4 var(--ui); color: var(--rel); }
 .exemplo p { margin: 0; font: 15px/1.62 var(--ui); color: var(--tx); text-align: left; hyphens: manual; }
 .exemplo p + p { margin-top: 9px; }
+.exemplo p + b { margin-top: 12px; }
+.nota-rodape .link-acao svg { width: 15px; height: 15px; }
 [data-exemplo] svg { width: 15px; height: 15px; }
 button.feito > svg:not(.ck) { display: none; }
 .ck { color: var(--ok); stroke-width: 2.6; animation: ck-in 200ms var(--ease-out); }

@@ -920,8 +920,11 @@
     return l;
   });
   const destaques = () => carregar("destaques", (l) => (Array.isArray(l) ? l.filter((x) => !semMerito(x) && (x.s ?? 6) >= 6) : l));
-  const prepInfo = (x) => { if (x.an && x.tema) x.tema = frase(x.tema); x._n = norm(`${x.tema} ${x.t} ${x.ramo || ""} ${x.proc || ""} ${x.sec || ""}`); return x; };
-  const informativos = () => carregar("informativos", (l) => { l.forEach(prepInfo); l.idx = new Map(l.map((x) => [x.id, x])); return l; });
+  const prepInfo = (x) => { if (x.an && x.tema) x.tema = frase(x.tema);
+    if (!x.tr && x.tema && !/STF|repercuss/i.test(x.tema.slice(-40))) { const m = /Tema\s+(?:Repetitivo|d[ea] Relev[âa]ncia(?: da Quest[ãa]o Federal)?)?\s*(?:n\.\s*)?(\d[\d.]*\d)(?:\/STJ)?\.?\s*$/i.exec(x.tema); if (m) x.tr = +digitos(m[1]); }
+    if (x.id === "912-2") x.tr = 1488; // o cadastro oficial traz o número errado
+    x._n = norm(`${x.tema} ${x.t} ${x.ramo || ""} ${x.proc || ""} ${x.sec || ""}`); return x; };
+  const informativos = () => carregar("informativos", (l) => { l.forEach(prepInfo); const idx = new Map(l.map((x) => [x.id, x])), v = new Set(); l = l.filter((x) => { const k = `${x.ed}|${x.t}`; return !v.has(k) && v.add(k); }); l.idx = idx; return l; });
   const infoIndice = () => carregar("informativos/indice");
   // Edições antigas ficam em arquivos por ano, carregados só quando pedidos.
   // Anos antigos do Informativo quase nunca mudam: ficam guardados neste navegador (Cache Storage) e só
@@ -1340,6 +1343,7 @@
     const motivos = (r.rz || []).filter((k) => MOTIVOS_CARTAO.includes(k)).slice(0, 1).map(seloMotivo).join("") || seloRep(r);
     const areas = seloMat(r.ar, r.sa);
     const temCorpo = corpo.length > 0, aberta = temCorpo && viewAtual === "pesquisa" && !!AC.exp;
+    const ent = entendaHTML(`a:${r.id}`, r);
     const dups = r._dup?.length ? `<p class="duplic" title="${esc(r._dup.map((d) => `${d.cl} ${fmtNumProc(d.n)}`).join(", "))}">+ ${r._dup.length} ${plu(r._dup.length, "processo")} com a mesma ementa</p>` : "";
     return `<li class="card item${aberta ? " em-aberta" : ""}" data-id="${esc(r.id)}">
       <div class="item-cab"><button type="button" class="item-tit item-abrir" data-a="abrir" title="Abrir o julgado completo">${esc(r.cl)} ${fmtNumProc(r.n)}</button>
@@ -1349,9 +1353,9 @@
       <p class="verb-top" data-a="abrir" title="Abrir o acórdão">${destacar(esc(frase(cab)), termos)}</p>
       ${temCorpo && trechoEmenta(corpo) ? `<p class="em-trecho">${destacar(esc(trechoEmenta(corpo)), termos)}</p>` : ""}
       ${temCorpo ? `<div class="expansivel${aberta ? " aberto" : ""}"><div>${ementaHTML(corpo, termos)}</div></div>` : ""}
-      ${dups}${linhaRefs(em)}
+      ${dups}${linhaRefs(em)}${entendaBloco(ent)}
       <div class="acoes">
-        ${temCorpo ? `<button type="button" class="link-acao" data-a="ementa" aria-expanded="${aberta}">${aberta ? "Recolher ementa" : "Ver ementa completa"}</button>` : `<button type="button" class="link-acao" data-a="abrir">Ver julgado completo</button>`}
+        ${temCorpo ? `<button type="button" class="link-acao" data-a="ementa" aria-expanded="${aberta}">${aberta ? "Recolher ementa" : "Ver ementa completa"}</button>` : `<button type="button" class="link-acao" data-a="abrir">Ver julgado completo</button>`}${entendaBotao(ent)}
         <a class="link-acao" href="${URLS.inteiroTeor(r.reg, r.dj)}" target="_blank" rel="noopener">Inteiro teor oficial ${ico("externo")}</a>
         <span class="dir">
           ${citavel(r) ? `<button type="button" class="btn-ico" data-a="so-cit" title="Copiar só a citação" aria-label="Copiar só a citação">${ico("citar")}</button>` : ""}
@@ -1364,7 +1368,7 @@
     return { k: "a", id: r.id, m: mesDe(r), cl: r.cl, n: r.n, o: r.o, rel: r.rel, dd: r.dd, dj: r.dj, reg: r.reg, h: linhasEm(r.em || r.h)[0], tese: r.tese, tj: r.tj, s: r.s, rz: r.rz, ar: r.ar, sa: r.sa };
   }
   function abrirEmentaCard(li, abrir) {
-    const e = li.querySelector(".expansivel"), b = li.querySelector('[data-a="ementa"]'); if (!e) return;
+    const e = li.querySelector(".expansivel:not(.ex-exp)"), b = li.querySelector('[data-a="ementa"]'); if (!e) return;
     e.classList.toggle("aberto", abrir); li.classList.toggle("em-aberta", abrir);
     if (b) { b.textContent = abrir ? "Recolher ementa" : "Ver ementa completa"; b.setAttribute("aria-expanded", String(abrir)); }
   }
@@ -1394,7 +1398,7 @@
     REG_AC.set(String(r.id), r);
     const [cab, ...corpo] = linhasEm(r.em);
     const salvo = !!P.salvos[`a:${r.id}`];
-    await prepararRefRep();
+    await Promise.all([prepararRefRep(), exemplos()]);
     const motivos = (r.rz || []).filter((k) => MOTIVOS_CARTAO.includes(k)).map(seloMotivo).join("") + seloRep(r);
     const areas = seloMat(r.ar, r.sa, 3);
     const extra = [["Relator(a)", r.rel ? relatorFmt(r.rel) : ""], ["Julgamento", fmtData(r.dd)], ["Publicação", `${(r.djt || "").split(/\s/)[0] || "DJ"} ${fmtData(r.dj)}`], ["Tema", r.tema], ["Notas", r.notas], ["Informações complementares", r.info], ["Referências legislativas", (r.leg || []).join("\n")]]
@@ -1408,6 +1412,7 @@
         ${maisAcoes(`<a class="btn btn-claro btn-peq" href="${URLS.processo(r.reg)}" target="_blank" rel="noopener" title="Consulta processual do STJ; as decisões, inclusive monocráticas anteriores a 2021, ficam na aba “Decisões”">Processo e decisões no STJ ${ico("externo")}</a><button type="button" class="btn btn-claro btn-peq" id="ga-socit">${ico("citar")} Copiar só a citação</button><button type="button" class="btn btn-claro btn-peq" id="ga-org">${ico("arquivo")} Pasta e avaliação</button>`)}
       </div>
       ${blocoTese(r, [])}
+      ${entendaHTML(`a:${r.id}`, r)}
       <h3>Ementa</h3>
       <p class="verb-top verb-top-g">${linkPrecedentes(esc(frase(cab)))}</p>
       ${ementaHTML(corpo)}
@@ -1999,13 +2004,25 @@
 
   // Exemplos didáticos (exemplos.json): caso hipotético e o que o enunciado resolve nele. Chaves "s:7" e "t:Tema-929".
   // O terceiro item (1) marca o tema ainda sem tese: o texto diz o que será definido e deixa de aparecer quando a tese sai.
-  const exemplos = () => (D.exP = D.exP || fetch(`exemplos.json?v=${VERSAO}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => (D.ex = x)));
+  // Explicações em linguagem simples (explicados.json): e = textos por nota ("i:914-2" STJ, "f:1239-5" STF) ou acórdão ("a:123"); a = outros itens com o mesmo texto; p = processo → nota.
+  const exemplos = () => (D.exP = D.exP || Promise.all(["exemplos", "explicados"].map((n) => fetch(`${n}.json?v=${VERSAO}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})))).then(([x, y]) => { D.xp = y.e ? y : null; return (D.ex = x); }));
+  // Tema cuja tese o acórdão firmou (ou para o qual foi afetado).
+  const temaDoAc = (r) => { const v = relRepetitivo(r); if (v?.k === "firmou") return [v.tp, v.n]; const m = (r.rz || []).includes("repetitivo") && /Tema Repetitivo (\d[\d.]*)/.exec(r.tema || ""); return m ? ["Tema", +digitos(m[1])] : null; };
+  const entendaHTML = (k, x) => {
+    const X = D.xp; if (!X) return "";
+    const e = X.e[k] || X.e[X.a[k]] || (k[0] === "a" && x?.cl ? X.e[X.p[`${x.cl} ${digitos(x.n)}`]] : null);
+    if (e) return `<div class="exemplo"><b>Em palavras simples</b><p>${esc(e[0])}</p><b>Exemplo hipotético</b><p>${esc(e[1])}</p></div>`;
+    const tm = k[0] === "i" ? x?.tr && ["Tema", x.tr] : k[0] === "a" && x ? temaDoAc(x) : k[0] === "f" ? x?.tema && ["RG", x.tema] : null;
+    return tm ? exemploHTML(`t:${tm[0]}-${tm[1]}`, k[0] === "i" && !/afeta/i.test(x.sec || "") ? { tese: 1 } : k[0] === "a" ? REF_REP.t?.idx?.get(tm.join("-")) : null) : "";
+  };
+  const entendaBloco = (h) => (h ? `<div class="expansivel ex-exp"><div>${h}</div></div>` : "");
+  const entendaBotao = (h) => (h ? `<button type="button" class="link-acao" data-exemplo aria-expanded="false">${ico("exemplo")} Entenda</button>` : "");
   const exemploDe = (k, t) => { const x = D.ex?.[k]; return x && !(x[2] && t?.tese) ? x : null; };
-  const exemploHTML = (k, t) => { const x = exemploDe(k, t); return x ? `<div class="exemplo"><b>Exemplo hipotético</b><p>${esc(x[0])}</p><p><strong>${x[2] ? "O que será definido" : k[0] === "s" ? "O que a súmula diz" : k.startsWith("t:IAC") ? "O que o IAC diz" : "O que o tema diz"}:</strong> ${esc(x[1])}</p></div>` : ""; };
-  const exemploBloco = (k, t) => (exemploDe(k, t) ? `<div class="expansivel ex-exp"><div>${exemploHTML(k, t)}</div></div>` : "");
-  const exemploBotao = (k, t) => (exemploDe(k, t) ? `<button type="button" class="link-acao" data-exemplo aria-expanded="false">${ico("exemplo")} Exemplo</button>` : "");
+  const exemploHTML = (k, t) => { const x = exemploDe(k, t); return x ? `<div class="exemplo"><b>Exemplo hipotético</b><p>${esc(x[0])}</p><p><strong>${x[2] ? "O que será definido" : k[0] === "s" ? "O que a súmula diz" : k.startsWith("t:IAC") ? "O que o IAC diz" : "O que o tema diz"}:</strong> ${esc(x[1])}</p></div>` : entendaHTML(k); };
+  const exemploBloco = (k, t) => entendaBloco(exemploHTML(k, t));
+  const exemploBotao = (k, t) => (!exemploDe(k, t) ? entendaBotao(entendaHTML(k)) : `<button type="button" class="link-acao" data-exemplo aria-expanded="false">${ico("exemplo")} Exemplo</button>`);
   document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-exemplo]"), x = b?.closest(".item")?.querySelector(".ex-exp"); if (!x) return;
+    const b = e.target.closest("[data-exemplo]"), x = b?.closest(".item, .ncard")?.querySelector(".ex-exp"); if (!x) return;
     b.setAttribute("aria-expanded", String(x.classList.toggle("aberto")));
   });
   function linhaTema(t, extra = "", termos = []) {
@@ -2514,7 +2531,7 @@
         <li>Escolha a semana no filtro de data; os blocos do alto mostram quantos itens há de cada tipo e também servem de filtro.</li>
         <li>É possível agrupar por tipo, matéria ou dia e restringir a uma ou mais matérias.</li>
         <li>Os itens “em pauta na semana seguinte” são os temas que vão a julgamento na semana depois da escolhida: servem de aviso antecipado.</li>
-      </ul>
+      </ul>${NOTA_ENTENDA}
       ${filtrosAjuda(["Escolher semana", "Abre o calendário e as semanas recentes; a semana vai de segunda a domingo. As setas ao lado navegam para a semana anterior e a seguinte, e “Esta semana” volta à atual."], ["Quadros numerados", "Cada quadro mostra quantos itens há de um tipo e, ao ser tocado, filtra a lista por esse tipo."], F_MATERIA, ["Tipo", "Marque um ou mais tipos de novidade (teses fixadas, Informativo, temas afetados, súmulas, pautas etc.); o número ao lado considera a matéria escolhida."], ["Ordenar", "Define o agrupamento da lista: por tipo de novidade (padrão), por matéria ou por dia."], ["Copiar resumo", "Copia um texto simples da semana, já com os filtros aplicados, para colar no e-mail ou no WhatsApp."], ["PDF", "Abre a impressão do navegador; escolha “Salvar como PDF”."], ["Botão de link", "Copia o endereço da semana (com os filtros) para enviar a outra pessoa."])}`),
     destaques: (p) => p?.get("aba") === "auto"
       ? ajuda("O que é a Seleção automática", `
@@ -2528,13 +2545,13 @@
         <li><span class="selo ok">Firmou a tese · Tema N</span> Acórdão do próprio julgamento do tema repetitivo: é o precedente que fixou a tese (art. 927, III, do CPC).</li>
         <li><span class="selo pri">Processo vinculado · Tema N</span> O processo consta da lista oficial do tema, mas o acórdão é outro (por exemplo, embargos de declaração ou julgamento anterior à afetação).</li>
         <li><span class="nota">Cita Tema N</span> Na linha abaixo da ementa: o julgado apenas menciona o tema, sem integrá-lo.</li>
-      </ul>${COMO_BUSCAR()}`)
+      </ul>${NOTA_ENTENDA}${COMO_BUSCAR()}`)
       : ajuda("O que é o Informativo do STJ", `
         <p class="texto-serif">${EXPLICA.info[1]}</p>
         <ul class="lista-ajuda">
           <li>As notas vêm agrupadas por edição; toque na edição para abrir as notas. Por padrão, a lista traz todas as edições; o filtro Período restringe a uma edição, a um intervalo de datas ou às mais recentes.</li>
           <li>Em cada nota é possível ler o inteiro teor, copiar o destaque com a referência e salvar para acompanhar.</li>
-        </ul>
+        </ul>${NOTA_ENTENDA}
         ${filtrosAjuda(F_MATERIA, ["Período", "Todas as edições, a última, as últimas quatro, os últimos meses, uma edição específica ou um intervalo de datas de publicação. Edições antigas são carregadas na hora."], ["Órgão", "Órgão julgador da nota: Corte Especial, Seções ou Turmas, ou o grupo que reúne vários deles."], ["Relator(a)", "Ministro relator do julgamento; aceita mais de um nome."], ["Ordenar", "Edição mais recente, julgamento mais recente, por matéria (notas reunidas sob cada ramo do direito) ou, com busca, as mais aderentes."], ["Continuar lendo", "Expande a nota longa no próprio cartão; o título abre a nota completa."])}
         ${COMO_BUSCAR()}`),
     pesquisa: () => ajuda("Como usar a Pesquisa", `
@@ -2568,7 +2585,7 @@
       ${glossarioSTF("plen", "virt", "susp", "rel")}`),
     infostf: () => ajuda("O que é o Informativo do STF", `
       <p class="texto-serif">O Informativo STF é a publicação oficial, semanal, em que o Supremo resume os julgamentos que considera de destaque. Aqui cada edição é um cartão: toque nele para ver os julgados, cada um com o resumo, a tese (quando fixada), o processo, o relator e a data.</p>
-      <ul class="lista-ajuda"><li>A busca aceita número de processo (“ADI 7903”), relator, tema ou assunto. Ao buscar, só aparecem os julgados que correspondem, agrupados por edição.</li><li>O resumo completo abre ao tocar no título; ali há a citação pronta para copiar.</li><li>Os anos antigos são carregados na hora, quando você os escolhe.</li><li>O resumo não substitui o acórdão: use “Processo no STF” para conferir as peças.</li><li>${COBERTURA_INFO_STF}</li></ul>
+      <ul class="lista-ajuda"><li>A busca aceita número de processo (“ADI 7903”), relator, tema ou assunto. Ao buscar, só aparecem os julgados que correspondem, agrupados por edição.</li><li>O resumo completo abre ao tocar no título; ali há a citação pronta para copiar.</li><li>Os anos antigos são carregados na hora, quando você os escolhe.</li><li>O resumo não substitui o acórdão: use “Processo no STF” para conferir as peças.</li><li>${COBERTURA_INFO_STF}</li></ul>${NOTA_ENTENDA}
       ${filtrosAjuda(F_MATERIA, ["Período", "Uma edição, um ano ou todas as edições (desde a nº 1, de 1995). Edições antigas levam alguns segundos para carregar."], ["Órgão", "Plenário, 1ª Turma ou 2ª Turma, órgão que julgou o caso."], ["Relator(a)", "Ministro relator do julgamento; aceita mais de um nome."], ["Só com tese", "Mostra apenas os julgados em que o Informativo registra a tese fixada. O campo existe só nas edições a partir de 2021; nas anteriores, os resumos são narrativos."], ["Ordenar", "Edição mais recente (padrão), edição mais antiga ou, com busca, os mais aderentes ao que foi digitado."], ["Citação e Salvar", "Na nota aberta, copie a referência pronta para a peça ou salve o julgado para organizar em pastas."])}
       ${glossarioSTF("cc", "siglas", "plen", "virt", "rel")}`),
     repetitivos: () => trib() === "stf" ? ajuda("O que é a Repercussão geral", `
@@ -3493,7 +3510,7 @@
     }
     if (!mesma) main.onclick = main.onsubmit = main.oninput = main.onchange = null;
     try {
-      if (v === "sumulas" || v === "repetitivos") await exemplos(); else exemplos();
+      if (["sumulas", "repetitivos", "destaques", "semana", "infostf"].includes(v)) await exemplos(); else exemplos();
       await def.fn(main, p, mesma);
       if (location.hash.includes("?")) ULTIMO_HASH.set(v, location.hash); else ULTIMO_HASH.delete(v);
       desenharBuscas();
@@ -4807,7 +4824,7 @@
     const salvo = !!P.salvos[`i:${x.id}`];
     const proc = x.p?.[0] ? `${x.p[0].cl} ${fmtNumProc(x.p[0].n)}${x.p.length > 1 ? ` e mais ${x.p.length - 1}` : ""}` : /^s[úu]mula/i.test(x.tema || "") ? "Enunciado de súmula" : x.an ? "Nota sem número de processo" : "Processo em segredo de justiça";
     const tipo = TIPO_INFO(x);
-    const longa = x.t.length > 700;
+    const longa = x.t.length > 700, ent = entendaHTML(`i:${x.id}`, x);
     const dj = /DJEN?\s*(?:de\s*)?(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(x.proc || "");
     const datas = [x.julg ? `<span><b>Julgado</b> ${fmtData(x.julg)}</span>` : "", dj && (!x.julg || `${dj[3]}-${dj[2].padStart(2, "0")}-${dj[1].padStart(2, "0")}` >= x.julg) ? `<span><b>DJEN</b> ${String(dj[1]).padStart(2, "0")}/${String(dj[2]).padStart(2, "0")}/${dj[3]}</span>` : "", x.d ? `<span><b>Informativo ${x.ed}</b> ${fmtData(x.d)}</span>` : ""].filter(Boolean).join("");
     return `<li class="ncard" data-info="${esc(x.id)}" style="--h:${AREA_COR[(x.ar || [])[0]] ?? 222}">
@@ -4816,8 +4833,9 @@
       <h3 class="nota-tema"><button type="button" data-a-info="abrir">${destacar(esc(x.tema.replace(/\s*Tema\s+\d[\d.]*\.?\s*$/i, "")), termos)}</button></h3>
       <div class="nota-tese${longa ? " longa" : ""}">${x.t.split("\n").map((l) => `<p>${destacar(esc(l), termos)}</p>`).join("")}</div>
       ${longa ? `<button type="button" class="nota-mais" data-a-info="mais">Continuar lendo</button>` : ""}
+      ${entendaBloco(ent)}
       <div class="nota-rodape"><span class="nota-proc">${esc(proc)}${x.rel ? ` · Rel. Min. ${esc(x.rel)}` : ""}</span>
-        <span class="dir"><button type="button" class="link-acao" data-a-info="abrir">Nota completa</button>
+        <span class="dir">${entendaBotao(ent)}<button type="button" class="link-acao" data-a-info="abrir">Nota completa</button>
           <a class="btn-ico" href="${URL_INFO(x.ed)}" target="_blank" rel="noopener" title="Informativo oficial" aria-label="Informativo oficial">${ico("externo")}</a>
           <button type="button" class="btn-ico" data-a-info="ref" title="Copiar só a citação" aria-label="Copiar só a citação">${ico("citar")}</button>
           <button type="button" class="btn-ico" data-a-info="copiar" title="Copiar destaque e citação" aria-label="Copiar destaque e citação">${ico("copiar")}</button>
@@ -4836,7 +4854,7 @@
     if (a === "salvar") alternarSalvo(`i:${x.id}`, { k: "i", id: x.id }, b);
   });
   async function abrirInformativo(x) {
-    const teor = (await teorInfo(x).catch(() => ({})))[x.id] || [];
+    const [teorA] = await Promise.all([teorInfo(x).catch(() => ({})), exemplos()]), teor = teorA[x.id] || [];
     const ix = x.p?.length ? await numerosDe(x.p.map((p) => p.n)).catch(() => null) : null;
     const noAcervo = ix ? ix.l.find((y) => x.p.some((p) => p.n === y[0])) : null;
     abrirGaveta(`Informativo de Jurisprudência n. ${x.ed}${x.d ? " · " + fmtData(x.d) : ""}`, x.p?.[0] ? `${x.p[0].cl} ${fmtNumProc(x.p[0].n)}` : "Nota do Informativo", `
@@ -4848,6 +4866,7 @@
         <button type="button" class="btn btn-claro btn-peq" id="gi-copiar">${ico("copiar")} Copiar destaque e citação</button>
         ${maisAcoes(`${x.tr ? `<button type="button" class="btn btn-claro btn-peq" data-ref="t:${x.tr}">Tema ${fmtNumProc(x.tr)}</button>` : ""}${x.p?.[0] ? `<button type="button" class="btn btn-claro btn-peq" data-proc="STJ|${esc(`${x.p[0].cl} ${x.p[0].n}`)}">Ficha do processo ${ico("seta")}</button>` : ""}<button type="button" class="btn btn-claro btn-peq" id="gi-ref">${ico("citar")} Copiar só a citação</button><a class="btn btn-claro btn-peq" href="${URL_INFO(x.ed)}" target="_blank" rel="noopener">Informativo oficial ${ico("externo")}</a>`)}
       </div>
+      ${entendaHTML(`i:${x.id}`, x)}
       ${teor[0] && !x.an ? secaoFicha("Informações do inteiro teor", `<div class="texto-serif">${teor[0].split("\n").map((l) => `<p>${esc(l)}</p>`).join("")}</div>`) : ""}
       <p class="nota info-proc"><b>Processo:</b> ${esc(x.proc || (/^s[úu]mula/i.test(x.tema || "") ? "Enunciado de súmula aprovado pelo STJ." : x.an ? "A nota não indica o número do processo." : "Processo em segredo de justiça."))}</p>
       ${teor[1] ? secaoFicha("Informações adicionais", `<div class="texto-serif">${teor[1].split("\n").map((l) => `<p>${esc(l)}</p>`).join("")}</div>`) : ""}`);
@@ -4868,6 +4887,7 @@
     if (f) { P.dicas[f.dataset.explicaFechar] = 1; salvarP(); f.closest(".explica-box").outerHTML = caixaExplica(f.dataset.explicaFechar, f.closest(".explica-box").querySelector("b").textContent, ""); }
     if (a) { const k = a.dataset.explicaAbrir; delete P.dicas[k]; salvarP(); a.outerHTML = caixaExplica(k, EXPLICA[k][0], EXPLICA[k][1]); }
   });
+  const NOTA_ENTENDA = `<p class="nota">Os textos do botão <b>Entenda</b> foram escritos por inteligência artificial a partir da nota do Informativo ou da ementa, e os exemplos são hipotéticos. Não são fonte: para citar, use o texto oficial.</p>`;
   const EXPLICA = {
     info: ["Informativo do STJ", "O Informativo de Jurisprudência é a publicação periódica, em regra semanal, em que o próprio STJ seleciona os julgados mais importantes pela novidade da tese e pela repercussão. Cada nota traz o tema, o <b>destaque</b> (a tese decidida), o processo, o relator e as datas. É a curadoria oficial do Tribunal; a aba “Seleção automática” é a triagem feita pelo site sobre todos os acórdãos."],
     teses: ["Jurisprudência em Teses", "Publicação do STJ que organiza, por assunto, as teses consolidadas do Tribunal. Cada edição trata de um tema (por exemplo, “Bem de família” ou “Direito à educação”) e lista as teses com os precedentes que as sustentam. Útil para fundamentar peças: mostra o entendimento reiterado e os julgados que o confirmam."],
@@ -5588,7 +5608,7 @@
     const hoje = hojeISO(), esta = segundaDe(hoje);
     let ini = segundaDe(/^\d{4}-\d{2}-\d{2}$/.test(p.get("s") || "") ? p.get("s") : hoje), fim = somaDias(ini, 6);
     const f = { a: p.get("a") || "", tp: (p.get("tp") || "").split(",").filter((x) => TIPOS[x]), g: p.get("g") || "tipo" };
-    const semSTJ = comSTJ() ? await Promise.all([temas(), pautas(), informativos().catch(() => []), sumulas().catch(() => []), feedJulgados().catch(() => [])]) : [Object.assign([], { idx: new Map() }), [], [], [], []];
+    const semSTJ = comSTJ() ? await Promise.all([temas(), pautas(), informativos().catch(() => []), sumulas().catch(() => []), feedJulgados().catch(() => []), prepararRefRep()]) : [Object.assign([], { idx: new Map() }), [], [], [], []];
     const [t, pl, inf, sm, fj] = semSTJ;
     const [rg, sfs, isf, pS] = comSTF() ? await Promise.all([temasRG().catch(() => []), sumulasSTF().catch(() => []), informativosSTF().catch(() => []), pautaSTF().catch(() => null)]) : [[], [], [], [], null];
     // Todas as novidades de uma semana, no mesmo formato.
@@ -5684,7 +5704,15 @@
     }
       // Notas do Informativo (longas) vêm enxutas: título numa linha e a tese à vista, com "Continuar lendo" ali mesmo.
     // Temas, súmulas e pautas aparecem inteiros, como antes.
-    const linha = (it) => { const tp = TIPOS[it.tp], a = (it.ar || [])[0], inf = false; // cartão inteiro; o título abre a nota ao lado
+    const entSem = (it) => {
+      const k = it.ab[0], v = it.ab.slice(2);
+      if (k === "i") return entendaHTML(it.ab, semSTJ[2].idx.get(v));
+      if (k === "f") return entendaHTML(it.ab, isf.find((y) => String(y.id) === v));
+      if (k === "a") return entendaHTML(it.ab, fj.find((y) => String(y.id) === v));
+      if (k === "t") { const c = v.includes("|") ? v.replace("|", "-") : `Tema-${v}`; return exemploHTML(`t:${c}`, t.idx.get(c)); }
+      return k === "r" ? exemploHTML(`t:RG-${v}`) : k === "s" ? exemploHTML(it.ab) : "";
+    };
+    const linha = (it) => { const tp = TIPOS[it.tp], a = (it.ar || [])[0], inf = false, ent = entSem(it); // cartão inteiro; o título abre a nota ao lado
       const datas = (it.ds || []).filter(([, d]) => d).map(([r, d]) => `<span><b>${esc(r)}</b> ${fmtData(d)}</span>`).join("");
       const longo = it.t.length > 600, mais = longo;
       return `<li class="ncard ncard-sem${inf ? " sem-inf" : ""}" style="--h:${AREA_COR[a] ?? 222}"><div class="nota-cab"><span class="selo ${tp.cls}">${tp.selo}</span>${seloMat(it.ar, it.sa)}</div>
@@ -5693,7 +5721,8 @@
         <div class="nota-tese${longo ? " longa" : ""}">${it.t.split("\n").map((z) => `<p>${esc(z)}</p>`).join("")}</div>
         ${mais ? `<button type="button" class="nota-mais" data-sem-ler>Continuar lendo</button>` : ""}
         ${it.vinc?.length ? `<p class="nota-vinc">Os mesmos processos também estão ligados a ${it.vinc.map((v) => `<button type="button" class="link-acao" data-sem="${esc(v.ab)}">${esc(v.rot)}</button>`).join(", ")}</p>` : ""}
-        <div class="nota-rodape"><span class="nota-proc">${esc(it.m)}</span><span class="dir"><button type="button" class="link-acao" data-sem="${esc(it.ab)}">Abrir ${ico("seta")}</button>
+        ${entendaBloco(ent)}
+        <div class="nota-rodape"><span class="nota-proc">${esc(it.m)}</span><span class="dir">${entendaBotao(ent)}<button type="button" class="link-acao" data-sem="${esc(it.ab)}">Abrir ${ico("seta")}</button>
           <button type="button" class="btn-ico" data-sem-cop="cit" data-sem-i="${todos.indexOf(it)}" title="Copiar só a citação" aria-label="Copiar só a citação">${ico("citar")}</button>
           <button type="button" class="btn-ico" data-sem-cop="tudo" data-sem-i="${todos.indexOf(it)}" title="Copiar ${rotCopSem(it)} e citação" aria-label="Copiar ${rotCopSem(it)} e citação">${ico("copiar")}</button></span></div></li>`; };
     function desenhar() {
@@ -6077,21 +6106,29 @@
   const chaveInfoSTF = (x) => `i:STF-${x.id}`;
   const minimoInfoSTF = (x) => ({ k: "i", trib: "stf", id: x.id, n: x.n, d: x.d, t: x.t, p: x.p || "", ...(x.rel ? { rel: x.rel } : {}), ...((x.ar || []).length ? { ar: x.ar } : {}) });
   function cardInfoSTF(x, termos = [], dentroDaEdicao = false) {
+    const ent = entendaHTML(`f:${x.id}`, x);
     return `<li class="card item info-stf" data-infok="${esc(x.id)}">
       <div class="item-cab">${dentroDaEdicao ? "" : seloTrib("stf")}<button type="button" class="item-tit item-abrir" data-info-stf="${esc(x.id)}">${destacar(esc(x.t), termos)}</button>
         <span class="meta">${dentroDaEdicao ? "" : `<span>Informativo ${x.n}</span><span>${fmtData(x.d)}</span>`}<span>${esc(x.o)}</span></span></div>
       <div class="item-sel">${(x.ar || []).length ? seloMat(x.ar, x.sa) : x.ra.slice(0, 2).map((r) => `<span class="selo">${esc(r)}</span>`).join("")}${x.tema ? `<span class="selo pri">Tema ${fmtNumProc(x.tema)} RG</span>` : ""}${(x.ts || []).length ? `<span class="selo ok">Tese fixada</span>` : ""}</div>
       <p class="enunciado">${destacar(esc(x._res.length > 420 ? `${x._res.slice(0, 417).replace(/\s+\S*$/, "")}…` : x._res), termos)}</p>
       <p class="nota" style="margin:6px 0 0">${x.p ? procLink("STF", x.p, x.p.length > 110 ? `${x.p.slice(0, 107)}…` : x.p) : ""}${x.rel ? `${x.p ? " · " : ""}rel. Min. ${esc(nomeMin(x.rel))}` : ""}</p>
+      ${entendaBloco(ent)}
       <div class="acoes">
-        <button type="button" class="link-acao" data-info-stf="${esc(x.id)}">Resumo completo ${ico("seta")}</button>
+        <button type="button" class="link-acao" data-info-stf="${esc(x.id)}">Resumo completo ${ico("seta")}</button>${entendaBotao(ent)}
         ${x.inc ? `<a class="link-acao" href="${URL_PROC_STF(x.inc)}" target="_blank" rel="noopener">Processo no STF ${ico("externo")}</a>` : ""}
         <span class="dir"><button type="button" class="btn-ico" data-copiar-info-stf="${esc(x.id)}" title="Copiar destaque e citação" aria-label="Copiar">${ico("copiar")}</button>${botaoSalvar(chaveInfoSTF(x), minimoInfoSTF(x))}</span>
       </div></li>`;
   }
   async function abrirInfoSTF(id) {
-    const l = await informativosSTF().catch(() => null);
-    const x = l?.idx.get(id); if (!x) return toast("Nota do Informativo do STF não encontrada.");
+    const [l] = await Promise.all([informativosSTF().catch(() => null), exemplos()]);
+    let x = l?.idx.get(id);
+    if (l && !x) { // edição antiga: o arquivo do ano só é baixado quando alguém abre a nota
+      const ed = +String(id).split("-")[0], ix = await infoSTFIndice(), d = ix?.eds?.find((e) => e[0] === ed)?.[1];
+      if (d) await infoSTFAno(d.slice(0, 4)).catch(() => null);
+      x = l.idx.get(id);
+    }
+    if (!x) return toast("Nota do Informativo do STF não encontrada.");
     const par = (a) => a.map((t) => `<p>${esc(t)}</p>`).join("");
     abrirGaveta(`Informativo STF n. ${x.n} · ${fmtData(x.d)}`, x.p || "Informativo do STF", `
       <div class="item-sel">${(x.ar || []).length ? seloMat(x.ar, x.sa) : x.ra.map((r) => `<span class="selo">${esc(r)}</span>`).join("")}<span class="selo">${esc(x.o)}</span>${x.tema ? `<span class="selo pri">Tema ${fmtNumProc(x.tema)} RG</span>` : ""}</div>
@@ -6108,6 +6145,7 @@
         ${x.inc ? `<a class="btn btn-claro btn-peq" href="${URL_PROC_STF(x.inc)}" target="_blank" rel="noopener">Processo no STF ${ico("externo")}</a>` : ""}
         <a class="btn btn-claro btn-peq" href="${URL_INFO_STF(x.n)}" target="_blank" rel="noopener">Informativo oficial ${ico("externo")}</a>
       </div>
+      ${entendaHTML(`f:${x.id}`, x)}
       ${x.fe ? `<h3>Julgamento</h3><p class="texto-serif">${esc(x.fe)}</p>` : ""}
       ${(x.nt || []).length ? `<h3>Notas do Informativo</h3><ul class="lista-ajuda">${x.nt.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`);
     $("#gis-copiar").addEventListener("click", () => copiar(citInfoSTF(x), "Destaque e citação copiados."));
@@ -7076,13 +7114,14 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.25d";
+  const VERSAO = "2026.12.25e";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
       "As fichas voltaram a abrir da direita para a esquerda.",
       "Exemplos também nos temas ainda sem tese, com o que será definido.",
-      "Julgados paradigmáticos: 57 histórias, agora também do STF, com fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
+      "Botão “Entenda” nos Informativos do STJ e do STF, na Seleção automática e no Resumo da semana: o julgado em palavras simples, com um exemplo.",
+      "Julgados paradigmáticos: 116 histórias, agora também do STF, com fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
       "Na leitura de um julgado, “Todos os julgados” e as setas de anterior e próximo ficam sempre no alto da tela.",
       "Inteiro teor: os acórdãos publicados antes de 25/9/2000 agora abrem no STJ.",
       "Saíram os selos de resultado (“Provido”, “Não conhecido”) dos acórdãos; o filtro “Resultado” continua.",
@@ -7223,7 +7262,7 @@
   const DESFECHO = { sum: "Virou súmula", tese: "Fixou tese", lei: "Depois veio lei ou norma", stf: "Do STJ ao STF", mud: "O entendimento mudou", ref: "Segue como referência" };
   const rotTrib = (x) => x.trib.map((t) => t.toUpperCase()).join(" e ");
   // [[ac:chave|REsp 187.940/SP]] abre o acórdão na lateral; "Súmula N" e "Tema N", as fichas.
-  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[ac:(\w+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-ac="$1" title="Abrir o acórdão">$2</button>').replace(/\[\[info:([\d-]+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-info-stf="$1" title="Abrir o resumo do Informativo do STF">$2</button>').replace(/\bSúmula Vinculante (\d{1,2})\b/g, '<button type="button" class="link-prec" data-sum-stf="STF-SV$1" title="Abrir a súmula vinculante">$&</button>').replace(/\bSúmula (\d{1,3})\b(?!\/STF| do STF)/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
+  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[ac:(\w+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-ac="$1" title="Abrir o acórdão">$2</button>').replace(/\[\[nota:([\d-]+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-nota="$1" title="Abrir a nota do Informativo do STJ">$2</button>').replace(/\[\[info:([\d-]+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-info-stf="$1" title="Abrir o resumo do Informativo do STF">$2</button>').replace(/\bSúmula Vinculante (\d{1,2})\b/g, '<button type="button" class="link-prec" data-sum-stf="STF-SV$1" title="Abrir a súmula vinculante">$&</button>').replace(/\bSúmula (\d{1,3})\b(?!\/STF| do STF)/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
   const fotoCaso = (f, cls = "") => `<figure class="caso-foto${cls}${f.alt > f.larg ? " alta" : ""}"><img src="casos/${esc(f.arq)}.webp" alt="${esc(f.leg)}" width="${f.larg}" height="${f.alt}" decoding="async"${cls ? "" : ' loading="lazy"'}><figcaption>${esc(f.leg)} <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.cred)}</a></figcaption></figure>`;
   const BLOCO_CASO = {
     p: (t) => `<p>${textoCaso(t)}</p>`,
@@ -7239,6 +7278,7 @@
     if (viewAtual !== "casos") return;
     main.onclick = (e) => {
       let b; if ((b = e.target.closest("[data-caso-sum]"))) return abrirSumula(+b.dataset.casoSum);
+      if ((b = e.target.closest("[data-caso-nota]"))) return informativos().then((l) => { const x = l.idx.get(b.dataset.casoNota); if (x) abrirInformativo(x); });
       if ((b = e.target.closest("[data-caso-ac]")) && d.refs[b.dataset.casoAc]) abrirAcordao(d.refs[b.dataset.casoAc]);
     };
     if (!c) {
