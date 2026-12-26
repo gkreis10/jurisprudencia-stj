@@ -7190,7 +7190,7 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.26a";
+  const VERSAO = "2026.12.26b";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
@@ -7199,7 +7199,7 @@
       "Botão “Entenda” nos Informativos do STJ e do STF, na Seleção automática e no Resumo da semana: o julgado em palavras simples, com um exemplo.",
       "Julgados paradigmáticos: histórias com mais contexto: o que é, de onde veio, quem era a favor, quem era contra e o que mudou.",
       "Buscas: o que mais combina com o que você digitou aparece primeiro. Temas e julgados também são achados pelo nome popular, como “tese do século”.",
-      "Julgados paradigmáticos: 255 histórias do STJ e do STF, com fontes, fotos, linha do tempo, busca e filtros.",
+      "Julgados paradigmáticos: 295 histórias do STJ e do STF, com fontes, fotos, linha do tempo, busca e filtros. As mais novas tratam de contratos, imóveis, bancos, prazos e responsabilidade do Estado.",
       "Cada história traz um quadro com a questão jurídica, o julgado (com citação pronta para copiar) e a base legal, e pode ser enviada por WhatsApp.",
       "O exemplo hipotético vem sempre fechado nas fichas, depois do texto oficial.",
       "Julgados paradigmáticos: coleções por assunto nos Filtros (“Casos curiosos”, “Família”, “Futebol”), “Leia também” ao final de cada história e marca de leitura, com o filtro “Só não lidas”.",
@@ -7414,7 +7414,7 @@
   const quadroJur = (c) => { const j = c.jur; if (!j) return ""; const cit = j.j.some((x) => x[3]);
     return `<section class="caso-jur" aria-label="Quadro jurídico"><div class="cj-q"><h3>Questão jurídica</h3><p>${esc(j.q)}</p></div>${j.j.length ? `<div><h3>${j.j.length > 1 ? "Julgados" : "Julgado"}</h3><ul>${j.j.map(([r, k, dt]) => `<li>${linkJulgado(r, k || "")}${dt ? `<span>${esc(dt)}</span>` : ""}</li>`).join("")}</ul>${cit ? `<button type="button" class="link-acao" id="cj-cit">${ico("copiar")} Copiar citação</button>` : ""}</div>` : ""}<div><h3>Base legal</h3><ul class="cj-lei">${j.lei.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></section>`; };
   const linkCaso = (c) => `${location.origin}${location.pathname}#casos?c=${c.id}`;
-  const zapCaso = (c, tz = (c.corpo.find((b) => b[0] === "tese") || [])[2] || "") => `https://wa.me/?text=${encodeURIComponent(`*${c.tit}*\n${c.sub}${tz ? `\n\n*Decisão:* ${tz}` : ""}${c.jur?.j?.length ? `\n\n${c.jur.j.slice(0, 2).map(([r, , dt]) => `${r}${dt ? ` (${/^ST[FJ]/.test(dt) ? "" : "STJ, "}${dt})` : ""}`).join("\n")}` : ""}\n\n${linkCaso(c)}`)}`;
+  const zapCaso = (c, tz = (c.corpo.find((b) => b[0] === "tese") || [])[2] || "") => `https://wa.me/?text=${encodeURIComponent(`*${c.tit}*\n${c.sub}${tz ? `\n\n*Decisão:* ${tz}` : c.jur?.q ? `\n\n*Questão jurídica:* ${c.jur.q}` : ""}${c.jur?.j?.length ? `\n\n${c.jur.j.slice(0, 2).map(([r, , dt]) => `${r}${dt ? ` (${/^ST[FJ]/.test(dt) ? "" : "STJ, "}${dt})` : ""}`).join("\n")}` : ""}\n\n${linkCaso(c)}`)}`;
   const cardCaso = (x, capa) => `<a class="caso-card${capa ? " capa" : ""}" href="#casos?c=${esc(x.id)}"><span class="caso-img"><img src="casos/${esc(x.foto.arq)}${capa ? "" : "-p"}.webp" alt="" loading="${capa ? "eager" : "lazy"}" decoding="async"></span><span class="caso-txt"><span class="caso-sel">${seloMat([x.ar])}<small>${rotTrib(x)} · ${esc(x.chapeu)}</small></span><strong>${esc(x.tit)}</strong><span>${esc(x.sub)}</span><em>${x.min} min de leitura${casosLidos()[x.id] ? ` <i class="lida">Lida</i>` : ""}</em></span></a>`;
   async function vCasos(main, p, mesma) {
     const d = await casos(), cs = d.casos, c = cs.find((x) => x.id === p.get("c"));
