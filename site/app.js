@@ -7175,7 +7175,7 @@
 
   // ================================================================= SOBRE
   // Versão do site e novidades (o que mudou para quem usa, inclusive critérios e cobertura).
-  const VERSAO = "2026.12.25h";
+  const VERSAO = "2026.12.25i";
   const NOVIDADES = [
     ["2026-12-25", [
       "Menu lateral: as três barrinhas ficam na própria barra. Ela também pode ser puxada ou empurrada pela borda.",
@@ -7184,7 +7184,7 @@
       "Botão “Entenda” nos Informativos do STJ e do STF, na Seleção automática e no Resumo da semana: o julgado em palavras simples, com um exemplo.",
       "Julgados paradigmáticos: histórias com mais contexto: o que é, de onde veio, quem era a favor, quem era contra e o que mudou.",
       "Buscas: o que mais combina com o que você digitou aparece primeiro. Temas e julgados também são achados pelo nome popular, como “tese do século”.",
-      "Julgados paradigmáticos: 161 histórias do STJ e do STF, com o nome das empresas e das pessoas públicas envolvidas, fontes, fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
+      "Julgados paradigmáticos: 216 histórias do STJ e do STF, com o nome das empresas e das pessoas públicas envolvidas, fontes, fotos, linha do tempo, busca e filtros por tribunal, matéria e desfecho.",
       "Na leitura de um julgado, “Todos os julgados” e as setas de anterior e próximo ficam sempre no alto da tela.",
       "Inteiro teor: os acórdãos publicados antes de 25/9/2000 agora abrem no STJ.",
       "Saíram os selos de resultado (“Provido”, “Não conhecido”) dos acórdãos; o filtro “Resultado” continua.",
@@ -7325,7 +7325,7 @@
   const DESFECHO = { sum: "Virou súmula", tese: "Fixou tese", lei: "Depois veio lei ou norma", stf: "Do STJ ao STF", mud: "O entendimento mudou", ref: "Segue como referência" };
   const rotTrib = (x) => x.trib.map((t) => t.toUpperCase()).join(" e ");
   // [[ac:chave|REsp 187.940/SP]] abre o acórdão na lateral; "Súmula N" e "Tema N", as fichas.
-  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[ac:(\w+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-ac="$1" title="Abrir o acórdão">$2</button>').replace(/\[\[nota:([\d-]+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-nota="$1" title="Abrir a nota do Informativo do STJ">$2</button>').replace(/\[\[info:([\d-]+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-info-stf="$1" title="Abrir o resumo do Informativo do STF">$2</button>').replace(/\bSúmula Vinculante (\d{1,2})\b/g, '<button type="button" class="link-prec" data-sum-stf="STF-SV$1" title="Abrir a súmula vinculante">$&</button>').replace(/\bSúmula (\d{1,3})\b(?!\/STF| do STF)/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
+  const textoCaso = (t) => linkPrecedentes(esc(t)).replace(/\[\[ac:(\w+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-ac="$1" title="Abrir o acórdão">$2</button>').replace(/\[\[nota:([\d-]+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-caso-nota="$1" title="Abrir a nota do Informativo do STJ">$2</button>').replace(/\[\[caso:([\w-]+)\|([^\]]+)\]\]/g, '<a class="link-prec" href="#casos?c=$1">$2</a>').replace(/\[\[info:([\d-]+)\|([^\]]+)\]\]/g, '<button type="button" class="link-prec" data-info-stf="$1" title="Abrir o resumo do Informativo do STF">$2</button>').replace(/\bSúmula Vinculante (\d{1,2})\b/g, '<button type="button" class="link-prec" data-sum-stf="STF-SV$1" title="Abrir a súmula vinculante">$&</button>').replace(/\bSúmula (\d{1,3})\b(?!\/STF| do STF)/g, '<button type="button" class="link-prec" data-caso-sum="$1" title="Abrir a súmula">$&</button>');
   const fotoCaso = (f, cls = "") => `<figure class="caso-foto${cls}${f.alt > f.larg ? " alta" : ""}"><img src="casos/${esc(f.arq)}.webp" alt="${esc(f.leg)}" width="${f.larg}" height="${f.alt}" decoding="async"${cls ? "" : ' loading="lazy"'}><figcaption>${esc(f.leg)} <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.cred)}</a></figcaption></figure>`;
   const BLOCO_CASO = {
     p: (t) => `<p>${textoCaso(t)}</p>`,
